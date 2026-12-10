@@ -1,0 +1,13 @@
+[package]
+name = "timmy_rule"
+description = "Rule-based Thai conversational core for the Tim bot"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Pinned exactly: 0.1.24 is the last release on Unicode 16.0.0 (0.1.25 moved to 17.0.0).
+unicode-normalization = "=0.1.24"
+
+[dev-dependencies]
+serde_json = "1"

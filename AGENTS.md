@@ -17,7 +17,7 @@ Timmy_rule คือ core ภาษาไทยแบบกฎ เขียน�
 - ทำงานบน code point (`&[u32]`) และนับตำแหน่งเป็น code point แบบ half-open ห้ามใช้ตำแหน่ง byte ของ `str` ในผลลัพธ์
 - ข้อมูล Unicode ยึด 16.0.0: ตารางช่องว่างและหมวด Cf สร้างจาก Python 3.14 ด้วยสคริปต์ใน `tools/` ห้ามแก้ตารางด้วยมือ ห้ามใช้ `trim()` หรือ `is_whitespace()` แทน
 - ห้าม `unwrap()`/`expect()`/`panic!` กับข้อมูลจากผู้ใช้ ทุกข้อผิดพลาดคืนเป็น `Result`
-- ห้ามเพิ่ม dependency โดยไม่ได้รับอนุมัติ ที่อนุมัติแล้ว: `serde`, `serde_json`, `regex` (core), `pyo3` (binding Python), `flutter_rust_bridge` (binding Dart) ทุกตัวตรึงเวอร์ชันใน `Cargo.lock`
+- ห้ามเพิ่ม dependency โดยไม่ได้รับอนุมัติ ที่อนุมัติแล้ว: `serde`, `serde_json`, `regex`, `unicode-normalization` (core), `pyo3` (binding Python), `flutter_rust_bridge` (binding Dart) ทุกตัวตรึงเวอร์ชันใน `Cargo.lock`
 - binding ทำแค่แปลงข้อมูลเข้าออก ห้ามมีตรรกะการตัดสินใจ
 
 ## 3. กฎ คำตอบ และตัวตนของ Tim (`rules/th.json`)
