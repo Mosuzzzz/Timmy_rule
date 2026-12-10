@@ -1,0 +1,122 @@
+//! Context patterns from the prototype's `thai_ai/guards.py` at `ec0c0cc`.
+//!
+//! Each pattern must match an entire clause; capture group 1 is the evidence
+//! span and the rest of the clause sets its scope. Regex is used only here,
+//! never for rule phrases, and every span is returned in code points.
+
+use regex::Regex;
+
+use crate::candidates::Span;
+
+/// Who or what the evidence in a clause is directed at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Scope {
+    /// Said directly to the bot; the only scope that passes the guard.
+    Direct,
+    Negated,
+    Reported,
+    OtherRecipient,
+    SpecificRequest,
+}
+
+impl Scope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Negated => "negated",
+            Self::Reported => "reported",
+            Self::OtherRecipient => "other_recipient",
+            Self::SpecificRequest => "specific_request",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ContextPattern {
+    pub(crate) scope: Scope,
+    /// Anchored with `\A(?:...)\z`, the equivalent of Python `re.fullmatch`.
+    regex: Regex,
+}
+
+/// The prototype's `_CONTEXT_PATTERNS`, in order (first full match wins).
+const BUILTIN_PATTERNS: [(Scope, &str); 6] = [
+    (Scope::Negated, r"(?:แต่ยัง)?ไม่ต้อง(ช่วย)(?:ครับ)?"),
+    (Scope::Negated, r"ไม่ได้(ขอบคุณครับ)"),
+    (Scope::Reported, r"เขาบอกว่า(สวัสดี)"),
+    (Scope::Reported, r"เขาพูดว่า “([^”\r\n]+)”"),
+    (Scope::OtherRecipient, r"กรุณา(ทักทาย)เพื่อนให้หน่อย"),
+    (Scope::SpecificRequest, r"(ช่วย)บอกสูตร[^\r\n]+"),
+];
+
+pub(crate) fn compile(scope: Scope, pattern: &str) -> Result<ContextPattern, regex::Error> {
+    Ok(ContextPattern {
+        scope,
+        regex: Regex::new(&format!(r"\A(?:{pattern})\z"))?,
+    })
+}
+
+pub(crate) fn builtin_patterns() -> Result<Vec<ContextPattern>, regex::Error> {
+    BUILTIN_PATTERNS
+        .iter()
+        .map(|&(scope, pattern)| compile(scope, pattern))
+        .collect()
+}
+
+/// Evidence span (relative to the clause) and scope of the first pattern that
+/// matches the whole clause.
+pub(crate) fn contextual_evidence(
+    patterns: &[ContextPattern],
+    clause: &[u32],
+) -> Option<(Span, Scope)> {
+    if patterns.is_empty() {
+        return None;
+    }
+    // Input is validated, so every value is a scalar; U+FFFD keeps the
+    // conversion one-to-one and panic-free regardless.
+    let text: String = clause
+        .iter()
+        .map(|&cp| char::from_u32(cp).unwrap_or('\u{FFFD}'))
+        .collect();
+    for pattern in patterns {
+        if let Some(found) = pattern.regex.captures(&text) {
+            // Group 1 always participates in the built-in patterns.
+            let group = found.get(1)?;
+            let start = text[..group.start()].chars().count();
+            let end = start + group.as_str().chars().count();
+            return Some(((start, end), pattern.scope));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text::code_points;
+
+    fn evidence(s: &str) -> Option<(Span, Scope)> {
+        let patterns = builtin_patterns().expect("built-in patterns compile");
+        contextual_evidence(&patterns, &code_points(s))
+    }
+
+    #[test]
+    fn spans_are_code_points_and_match_whole_clause() {
+        assert_eq!(evidence("ไม่ต้องช่วย"), Some(((7, 11), Scope::Negated)));
+        assert_eq!(
+            evidence("แต่ยังไม่ต้องช่วยครับ"),
+            Some(((13, 17), Scope::Negated))
+        );
+        assert_eq!(
+            evidence("เขาพูดว่า “สวัสดีครับ”"),
+            Some(((11, 21), Scope::Reported))
+        );
+        assert_eq!(evidence("ไม่ต้องช่วยนะ"), None);
+        assert_eq!(evidence("xไม่ต้องช่วย"), None);
+        assert_eq!(evidence("ช่วยบอกสูตร"), None);
+        assert_eq!(
+            evidence("ช่วยบอกสูตรต้มยำ"),
+            Some(((0, 4), Scope::SpecificRequest))
+        );
+        assert_eq!(evidence("ช่วยบอกสูตร\nต้มยำ"), None);
+    }
+}

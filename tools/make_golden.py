@@ -1,11 +1,17 @@
 """Generate tests/golden/ from the prototype (siwakon8285/thai-anti-scam-ai @ ec0c0cc).
 
 Usage:
-    python3.14 -B -I tools/make_golden.py PROTOTYPE_DIR OUTPUT_DIR unicode
+    python3.14 -B -I tools/make_golden.py PROTOTYPE_DIR OUTPUT_DIR SECTION...
 
 Sections:
     unicode  -> OUTPUT_DIR/unicode.json: the prototype's validate_input and
                 normalize_text on every code point, plus multi-code-point strings.
+    engine   -> OUTPUT_DIR/engine.json: the prototype's rules, approved responses
+                and every decision stage (kind, matching text, candidates with
+                spans, context evidence, state, reason, selection basis, intent,
+                rule_id, path, response) for inputs from datasets/, every rule
+                phrase, whitespace variants, clause pairs, context patterns and
+                malformed text.
 
 Do not edit the output by hand: rerun this script.
 """
@@ -125,7 +131,161 @@ def unicode_section():
     }
 
 
-def dump(meta, sections):
+def has_surrogate(text):
+    return any(0xD800 <= ord(c) <= 0xDFFF for c in text)
+
+
+def encode_input(text):
+    """Readable text when JSON can carry it; code points for lone surrogates."""
+    return {"input_cps": cps(text)} if has_surrogate(text) else {"input": text}
+
+
+def span(pair):
+    return [pair[0], pair[1]]
+
+
+def registry_rule(rule_id):
+    from thai_ai.matching import _DEFAULT_RULES
+
+    return next(r for r in _DEFAULT_RULES if r.rule_id == rule_id)
+
+
+def run_engine(text):
+    """Every stage of the prototype's decision and reply for one input."""
+    from thai_ai.normalization import normalize_text
+    from thai_ai.resolver import decide
+    from thai_ai.response import _APPROVED_TEXTS, select_response
+
+    try:
+        view = normalize_text(text)
+        record = decide(text)
+    except ValueError as e:
+        message = str(e)
+        reason, _, rest = message.partition(" at code-point offset ")
+        return {"error": {"reason": reason, "offset": int(rest.split(" ", 1)[0]),
+                          "message": message}}
+    reply = select_response(record)
+    assert (reply.intent, reply.rule_id) == (record.intent, record.rule_id)
+    # The response is fully determined by intent/path: see "responses".
+    assert reply.response == _APPROVED_TEXTS[record.intent, record.path]
+    evidence = record.evidence
+    out = {"kind": view.kind}
+    if view.matching_text != text:
+        out["matching_text"] = view.matching_text
+    # Candidate intent, priority and specificity are the rule's: see "rules".
+    for c in evidence.candidates:
+        rule = registry_rule(c.rule_id)
+        assert (c.intent, c.priority, c.specificity) == (rule.intent, rule.priority, rule.specificity)
+    return out | {
+        "candidates": [[c.rule_id, [span(s) for s in c.spans]] for c in evidence.candidates],
+        "context": [
+            [ctx.source.value, span(ctx.context_span),
+             [[r.role.value, r.rule_id, span(r.span)] for r in ctx.roles]]
+            for ctx in evidence.context
+        ],
+        "state": record.state.value,
+        "reason": record.reason_code.value,
+        "basis": record.selection_basis.value if record.selection_basis else None,
+        "intent": record.intent,
+        "path": record.path,
+        "rule_id": reply.rule_id,
+    }
+
+
+def dataset_inputs(prototype_dir):
+    """(source, text) for every text input in the prototype's datasets/."""
+    def load(rel):
+        with open(f"{prototype_dir}/datasets/{rel}", encoding="utf-8") as f:
+            return json.load(f)
+
+    out = []
+    for sample in load("development/v0.1.json")["samples"]:
+        out.append((f"development/v0.1:{sample['id']}", sample["input"]))
+    for case in load("regression/v0.1.json")["cases"]:
+        fixture = case["fixture"]
+        if fixture["kind"] == "text":
+            out.append((f"regression/v0.1:{case['case_id']}", fixture["value"]))
+        elif fixture["kind"] == "code_points":
+            out.append((f"regression/v0.1:{case['case_id']}",
+                        "".join(chr(cp) for cp in fixture["values"])))
+    for rel in ("regression/v0.1-task-013-amendment.json",
+                "regression/v0.1-task-014-amendment.json",
+                "regression/v0.1-task-015-amendment.json"):
+        data = load(rel)
+        name = rel.removeprefix("regression/").removesuffix(".json")
+        for case in data.get("cases", []) + data.get("no_match_cases", []):
+            out.append((f"regression/{name}:{case['case_id']}", case["input"]))
+    return out
+
+
+CONTEXT_EXAMPLES = (
+    "ไม่ต้องช่วย", "ไม่ต้องช่วยครับ", "แต่ยังไม่ต้องช่วย", "แต่ยังไม่ต้องช่วยครับ", "ไม่ได้ขอบคุณครับ",
+    "เขาบอกว่าสวัสดี", "เขาพูดว่า “สวัสดีครับ”", "เขาพูดว่า “”", "เขาพูดว่า “a\nb”",
+    "เขาพูดว่า “ช่วย”", "กรุณาทักทายเพื่อนให้หน่อย", "ช่วยบอกสูตรต้มยำ", "ช่วยบอกสูตร",
+    "ช่วยบอกสูตร\nต้มยำ", "ช่วยบอกสูตร ต้มยำ",
+)
+FILLERS = ("abc", "ไม่รู้", "555", "คุณ", "ครับ")
+MALFORMED = (
+    "", " ", "​", "​ ️", "สวัสดี\x00", "‮สวัสดีครับ", "สวัสดีครับ\ud800",
+    "\ud800สวัสดีครับ", "ขอบคุณ\x7f ช่วย", "สวัสดีครับ‎",
+)
+
+
+def engine_section(prototype_dir):
+    from thai_ai.matching import _DEFAULT_RULES
+    from thai_ai.response import _APPROVED_TEXTS
+
+    rules = _DEFAULT_RULES
+    words = [p for r in rules for p in (*r.phrases, *r.contextual_signals)]
+    inputs = list(dataset_inputs(prototype_dir))
+    for w in words:
+        inputs.extend(("phrase", t) for t in (w, " " + w, w + "\n", "　" + w + " ", "​" + w))
+    for c in CONTEXT_EXAMPLES:
+        inputs.append(("context", c))
+    for w in words:
+        inputs.extend(("context", t) for t in (
+            "เขาบอกว่า" + w, "เขาพูดว่า “" + w + "”", "ไม่ต้อง" + w, "ไม่ได้" + w,
+            "กรุณา" + w + "เพื่อนให้หน่อย", w + "บอกสูตรต้มยำ",
+        ))
+    # Clause pairs: every word on each side against a representative of every
+    # group, and every pair of words within the short groups.
+    groups = [list(r.phrases) for r in rules]
+    groups += [[s for r in rules for s in r.contextual_signals], list(FILLERS),
+               list(CONTEXT_EXAMPLES)]
+    sides = [w for g in groups for w in g]
+    representatives = [g[0] for g in groups] + [g[-1] for g in groups]
+    short = [w for g in groups if len(g) <= 15 for w in g]
+    pairs = [(a, b) for a in sides for b in representatives]
+    pairs += [(a, b) for a in representatives for b in sides]
+    pairs += [(a, b) for a in short for b in short]
+    inputs.extend(("pair", a + " " + b) for a, b in pairs)
+    for a in ("สวัสดีครับ", "ขอบคุณครับ", "abc"):
+        for b in ("คุณ", "ช่วยเริ่มให้หน่อย", "ไม่ต้องช่วย"):
+            for c in ("ชื่ออะไร", "ช่วยหน่อย", "abc"):
+                inputs.append(("triple", f"{a} {b} {c}"))
+    inputs.extend(("malformed", t) for t in MALFORMED)
+
+    seen = set()
+    cases = []
+    for source, text in inputs:
+        if text in seen:
+            continue
+        seen.add(text)
+        cases.append({"source": source, **encode_input(text), **run_engine(text)})
+
+    return {
+        "rules": [
+            {"id": r.rule_id, "intent": r.intent, "priority": r.priority,
+             "specificity": r.specificity, "phrases": list(r.phrases),
+             "signals": list(r.contextual_signals)}
+            for r in rules
+        ],
+        "responses": [[intent, path, text] for (intent, path), text in sorted(_APPROVED_TEXTS.items())],
+        "cases": cases,
+    }
+
+
+def dump(meta, sections, ensure_ascii=True):
     """Stable JSON: one array item per line so diffs show what changed."""
     out = ["{"]
     for key, value in meta.items():
@@ -135,14 +295,19 @@ def dump(meta, sections):
         out.append(f"  {json.dumps(key)}: [")
         for j, row in enumerate(rows):
             comma = "," if j < len(rows) - 1 else ""
-            out.append("    " + json.dumps(row, ensure_ascii=True, separators=(",", ":")) + comma)
+            line = json.dumps(row, ensure_ascii=ensure_ascii, separators=(",", ":"))
+            out.append("    " + line + comma)
         out.append("  ]" + ("," if i < len(items) - 1 else ""))
     out.append("}")
     return "\n".join(out) + "\n"
 
 
+SECTIONS = ("unicode", "engine")
+
+
 def main(argv):
-    if len(argv) != 4 or argv[3] != "unicode":
+    names = argv[3:]
+    if len(argv) < 4 or any(n not in SECTIONS for n in names):
         sys.exit(__doc__)
     prototype_dir, output_dir = argv[1], argv[2]
     if sys.version_info[:2] != EXPECTED_PYTHON:
@@ -155,18 +320,22 @@ def main(argv):
         sys.exit(f"prototype must be at {PROTOTYPE_COMMIT}, got {head}")
     sys.path.insert(0, prototype_dir)
 
-    meta = {
-        "generator": "tools/make_golden.py unicode",
-        "prototype_commit": PROTOTYPE_COMMIT,
-        "python": sys.version.split()[0],
-        "unicode": unicodedata.unidata_version,
-    }
-    sections = unicode_section()
-    path = f"{output_dir}/unicode.json"
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(dump(meta, sections))
-    for key, rows in sections.items():
-        print(f"{key}: {len(rows)}")
+    for name in names:
+        meta = {
+            "generator": f"tools/make_golden.py {name}",
+            "prototype_commit": PROTOTYPE_COMMIT,
+            "python": sys.version.split()[0],
+            "unicode": unicodedata.unidata_version,
+        }
+        if name == "unicode":
+            sections, ensure_ascii = unicode_section(), True
+        else:
+            sections, ensure_ascii = engine_section(prototype_dir), False
+        path = f"{output_dir}/{name}.json"
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(dump(meta, sections, ensure_ascii))
+        for key, rows in sections.items():
+            print(f"{name}.{key}: {len(rows)}")
 
 
 if __name__ == "__main__":
