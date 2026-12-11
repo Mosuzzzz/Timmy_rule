@@ -2,3 +2,5 @@
 /.tools/
 .DS_Store
 __pycache__/
+/bindings/python/timmy_rule*.so
+/bindings/python/timmy_rule*.pyd

@@ -1,0 +1,3 @@
+# PyO3 builds against the repo's own Python 3.14 (see docs/SPEC.md).
+[env]
+PYO3_PYTHON = { value = ".tools/python/cpython-3.14-macos-aarch64-none/bin/python3.14", relative = true }
