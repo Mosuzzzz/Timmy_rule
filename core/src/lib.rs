@@ -33,7 +33,7 @@ pub use config::{ConfigError, ConfigErrorKind, RULES_FORMAT};
 pub use engine::{BUILTIN_RULES_JSON, Engine, MAX_LAYER, Reply};
 pub use guards::Scope;
 pub use names::Interpretation;
-pub use resolver::{Decision, DecisionState, Path, ReasonCode, SelectionBasis};
+pub use resolver::{Courtesy, Decision, DecisionState, Path, ReasonCode, SelectionBasis};
 pub use rules::{Intent, Rule};
 pub use session::{
     DecisionEvidence, NameFact, NameProvenance, Outcome, Owner, Reason, SessionError,

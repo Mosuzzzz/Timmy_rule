@@ -59,6 +59,8 @@ pub enum SelectionBasis {
     SameIntentAsciiRuleId,
     C08IntroQuestion,
     R6MixedStartupRequest,
+    /// Layers 2–3 on: a courtesy and one main topic (`courtesy_intents`).
+    CourtesyPair,
 }
 
 impl SelectionBasis {
@@ -70,6 +72,7 @@ impl SelectionBasis {
             Self::SameIntentAsciiRuleId => "SAME_INTENT_ASCII_RULE_ID",
             Self::C08IntroQuestion => "C08_INTRO_QUESTION",
             Self::R6MixedStartupRequest => "R6_MIXED_STARTUP_REQUEST",
+            Self::CourtesyPair => "COURTESY_PAIR",
         }
     }
 
@@ -121,6 +124,16 @@ pub struct Decision {
     /// The layer whose evidence decided (1 exact, 2 endings, 3 keywords), or
     /// 0 when no layer found any.
     pub layer: u8,
+    /// A courtesy said along with the winning topic ("สวัสดี" in
+    /// "สวัสดี สบายดีไหม"); only with layers 2–3 on.
+    pub courtesy: Option<Courtesy>,
+}
+
+/// A courtesy intent beside the main topic, and whether it came first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Courtesy {
+    pub intent: Intent,
+    pub first: bool,
 }
 
 impl Decision {
@@ -250,6 +263,56 @@ pub(crate) fn select(
     (None, None)
 }
 
+/// One courtesy intent and one main topic among the candidates (or two
+/// courtesy intents, the later in `courtesy` being the topic): the topic's
+/// best candidate and the courtesy beside it. `None` for anything else.
+pub(crate) fn courtesy_pair(
+    candidates: &[Candidate],
+    courtesy: &[Intent],
+) -> Option<(usize, Courtesy)> {
+    let mut intents: Vec<Intent> = Vec::new();
+    for c in candidates {
+        if !intents.contains(&c.intent) {
+            intents.push(c.intent);
+        }
+    }
+    let [a, b] = intents[..] else {
+        return None;
+    };
+    let weight = |i: Intent| courtesy.iter().position(|&c| c == i);
+    let (topic, polite) = match (weight(a), weight(b)) {
+        (Some(_), None) => (b, a),
+        (None, Some(_)) => (a, b),
+        (Some(x), Some(y)) if x < y => (b, a),
+        (Some(_), Some(_)) => (a, b),
+        (None, None) => return None,
+    };
+    if topic == Intent::Unknown {
+        return None;
+    }
+    let winner = candidates
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.intent == topic)
+        .min_by(|(_, x), (_, y)| rank(x).cmp(&rank(y)))
+        .map(|(i, _)| i)?;
+    let start = |intent: Intent| {
+        candidates
+            .iter()
+            .filter(|c| c.intent == intent)
+            .flat_map(|c| c.spans.iter().map(|s| s.0))
+            .min()
+    };
+    let first = start(polite) < start(topic);
+    Some((
+        winner,
+        Courtesy {
+            intent: polite,
+            first,
+        },
+    ))
+}
+
 pub(crate) fn content_state(
     candidates: &[Candidate],
     winner: Option<usize>,
@@ -261,5 +324,54 @@ pub(crate) fn content_state(
         Some(_) => (DecisionState::Resolved, ReasonCode::Matched),
         None if !candidates.is_empty() => (DecisionState::Ambiguous, ReasonCode::Ambiguous),
         None => (DecisionState::NoMatch, ReasonCode::NoMatch),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cand(rule_id: &str, intent: Intent, start: usize) -> Candidate {
+        Candidate {
+            rule_id: rule_id.into(),
+            intent,
+            priority: 0,
+            specificity: 1,
+            spans: vec![(start, start + 1)],
+        }
+    }
+
+    #[test]
+    fn courtesy_pairs() {
+        let polite = [Intent::Greeting, Intent::Thanks];
+        let pair = [
+            cand("g", Intent::Greeting, 0),
+            cand("t", Intent::FeelTired, 5),
+        ];
+        let got = courtesy_pair(&pair, &polite);
+        assert_eq!(
+            got,
+            Some((
+                1,
+                Courtesy {
+                    intent: Intent::Greeting,
+                    first: true
+                }
+            ))
+        );
+        // An explicit UNKNOWN rule is never the topic.
+        let unknown = [
+            cand("g", Intent::Greeting, 0),
+            cand("u", Intent::Unknown, 5),
+        ];
+        assert_eq!(courtesy_pair(&unknown, &polite), None);
+        // Three intents, or none of them a courtesy: no pair.
+        let three = [
+            cand("g", Intent::Greeting, 0),
+            cand("t", Intent::FeelTired, 3),
+            cand("b", Intent::FeelBored, 6),
+        ];
+        assert_eq!(courtesy_pair(&three, &polite), None);
+        assert_eq!(courtesy_pair(&three[1..], &polite), None);
     }
 }

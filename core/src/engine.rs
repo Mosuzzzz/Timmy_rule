@@ -14,7 +14,9 @@ use crate::guards::ContextPattern;
 use crate::keywords::{KeywordFilters, keyword_matches};
 use crate::matching::ClauseLayer;
 use crate::names::NameGrammar;
-use crate::resolver::{Decision, DecisionState, Path, ReasonCode, content_state, select};
+use crate::resolver::{
+    Decision, DecisionState, Path, ReasonCode, SelectionBasis, content_state, courtesy_pair, select,
+};
 use crate::response::{Responses, Slot};
 use crate::rules::{Intent, Literals, Rule};
 use crate::text::{InvalidInput, TextKind, code_points, normalize};
@@ -56,6 +58,8 @@ pub struct Engine {
     view_keywords: Vec<Vec<Vec<u32>>>,
     /// Each rule's keyword filters.
     view_filters: Vec<KeywordFilters>,
+    /// Courtesy intents, lightest first (`courtesy_intents`).
+    courtesy: Vec<Intent>,
     /// The session's name grammar; `None` only if its fixed patterns failed
     /// to compile, which a unit test rules out.
     names: Option<NameGrammar>,
@@ -131,6 +135,7 @@ impl Engine {
             view_endings,
             view_keywords,
             view_filters,
+            courtesy: config.courtesy,
             names: NameGrammar::new().ok(),
         })
     }
@@ -181,7 +186,8 @@ impl Engine {
             collect_content(&text, &self.rules, layer, &self.patterns);
         if found || self.max_layer < 2 {
             let context = collect_roles(&text, &eligible, &self.rules);
-            return Ok(resolved(kind, text, candidates, context, u8::from(found)));
+            let d = resolved(kind, text, candidates, context, u8::from(found));
+            return Ok(self.with_courtesy(d));
         }
 
         // Layer 2: the matching view, endings cut from each clause.
@@ -195,7 +201,7 @@ impl Engine {
         if found {
             let context = collect_roles(&v.text, &eligible, &self.rules);
             let (candidates, context) = to_source(&v, candidates, context);
-            return Ok(resolved(kind, text, candidates, context, 2));
+            return Ok(self.with_courtesy(resolved(kind, text, candidates, context, 2)));
         }
         if self.max_layer < 3 {
             return Ok(resolved(kind, text, Vec::new(), Vec::new(), 0));
@@ -212,13 +218,13 @@ impl Engine {
         let found = !matches.is_empty();
         let candidates = candidates_from(&matches, &self.rules);
         let (candidates, _) = to_source(&v, candidates, Vec::new());
-        Ok(resolved(
+        Ok(self.with_courtesy(resolved(
             kind,
             text,
             candidates,
             Vec::new(),
             if found { 3 } else { 0 },
-        ))
+        )))
     }
 
     /// Intent, reply text and rule id.
@@ -226,9 +232,17 @@ impl Engine {
         let decision = self.decide(cps)?;
         let intent = decision.intent();
         let path = decision.path();
+        let main = self.reply_text(intent, path);
+        let response = match decision
+            .courtesy
+            .and_then(|c| Some((c, self.reply(Slot::Courtesy(c.intent), None, 0)?)))
+        {
+            Some((c, said)) => join(&said, main, c.first),
+            None => main.to_owned(),
+        };
         Ok(Reply {
             intent,
-            response: self.reply_text(intent, path).to_owned(),
+            response,
             rule_id: decision.rule_id().map(str::to_owned),
         })
     }
@@ -241,6 +255,33 @@ impl Engine {
     /// `process` for a Rust string.
     pub fn process_str(&self, text: &str) -> Result<Reply, InvalidInput> {
         self.process(&code_points(text))
+    }
+
+    /// With layers 2–3 on, a courtesy beside one main topic: an ambiguous
+    /// pair resolves to the topic, and a resolved topic notes the courtesy.
+    fn with_courtesy(&self, mut d: Decision) -> Decision {
+        if self.max_layer < 2 {
+            return d;
+        }
+        let Some((winner, courtesy)) = courtesy_pair(&d.candidates, &self.courtesy) else {
+            return d;
+        };
+        match d.state {
+            DecisionState::Ambiguous => {
+                d.winner = Some(winner);
+                d.selection_basis = Some(SelectionBasis::CourtesyPair);
+                d.state = DecisionState::Resolved;
+                d.reason = ReasonCode::Matched;
+                d.courtesy = Some(courtesy);
+            }
+            DecisionState::Resolved
+                if d.winner().map(|w| w.intent) == Some(d.candidates[winner].intent) =>
+            {
+                d.courtesy = Some(courtesy);
+            }
+            _ => {}
+        }
+        d
     }
 
     pub(crate) fn names(&self) -> Option<&NameGrammar> {
@@ -259,6 +300,15 @@ impl Engine {
             .first(intent, path)
             .or_else(|| self.responses.first(Intent::Unknown, Path::NoMatch))
             .unwrap_or(LAST_RESORT_REPLY)
+    }
+}
+
+/// A courtesy reply and the main reply, in the order the user wrote them.
+pub(crate) fn join(courtesy: &str, main: &str, courtesy_first: bool) -> String {
+    if courtesy_first {
+        format!("{courtesy} {main}")
+    } else {
+        format!("{main} {courtesy}")
     }
 }
 
@@ -324,6 +374,7 @@ fn decision(
         selection_basis: None,
         winner: None,
         layer,
+        courtesy: None,
     }
 }
 

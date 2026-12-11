@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::candidates::Span;
-use crate::engine::Engine;
+use crate::engine::{Engine, join};
 use crate::names::{Interpretation, NameGrammar, ReadingReason};
 use crate::resolver::Decision;
 use crate::response::Slot;
@@ -461,10 +461,20 @@ pub fn transition(
     };
     let key = slot.key();
     let count = next_state.reply_count(&key);
-    let response = engine
+    let mut response = engine
         .reply(slot, fill.as_deref(), count)
         .unwrap_or_else(|| LAST_RESORT_REPLY.to_owned());
     next_state.reply_counts.insert(key, count.saturating_add(1));
+    // A courtesy beside the topic: its short reply, without the name.
+    if let Some(c) = delegated.as_ref().and_then(|d| d.courtesy) {
+        let slot = Slot::Courtesy(c.intent);
+        let key = slot.key();
+        let count = next_state.reply_count(&key);
+        if let Some(said) = engine.reply(slot, None, count) {
+            response = join(&said, &response, c.first);
+            next_state.reply_counts.insert(key, count.saturating_add(1));
+        }
+    }
 
     let evidence = DecisionEvidence {
         turn_id: turn_id.to_owned(),

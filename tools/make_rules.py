@@ -84,6 +84,8 @@ def layout(doc):
         out.append(f'    "block_after": {str_list(f["block_after"], 4)},')
         out.append(f'    "allow_after": {str_list(f.get("allow_after", []), 4)}')
         out.append("  },")
+    if "courtesy_intents" in doc:
+        out.append(f'  "courtesy_intents": {dumps(doc["courtesy_intents"])},')
     out.append('  "responses": {')
     keys = list(doc["responses"])
     for i, k in enumerate(keys):

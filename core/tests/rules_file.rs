@@ -493,3 +493,52 @@ fn a_rule_may_have_its_own_keyword_filters() {
     }
     Engine::from_json(&doc.to_string()).expect("loads without file filters");
 }
+
+#[test]
+fn courtesy_intents_are_checked() {
+    for (bad, kind) in [
+        (json!(["UNKNOWN"]), K::InvalidIntent),
+        (json!(["EMPTY_INPUT"]), K::InvalidIntent),
+        (json!(["HELLO"]), K::InvalidIntent),
+        (json!(["GREETING", "GREETING"]), K::InvalidIntent),
+    ] {
+        refused("courtesy_intents", kind, "courtesy_intents[", |d| {
+            d["courtesy_intents"] = bad.clone();
+        });
+    }
+    // Each courtesy intent needs a short reply list, and only they may have one.
+    refused(
+        "missing courtesy reply",
+        K::MissingResponse,
+        "responses",
+        |d| {
+            d["responses"]
+                .as_object_mut()
+                .expect("object")
+                .remove("GREETING/courtesy");
+        },
+    );
+    refused(
+        "courtesy reply for a main intent",
+        K::InvalidResponseKey,
+        "responses",
+        |d| {
+            d["responses"]["FEEL_TIRED/courtesy"] = json!(["ครับ"]);
+        },
+    );
+    refused("named courtesy", K::InvalidResponseKey, "responses", |d| {
+        d["responses"]["GREETING/courtesy/named"] = json!(["ครับ"]);
+    });
+    // Without the list, no courtesy pairs: the file still loads.
+    let mut doc = builtin();
+    doc.as_object_mut()
+        .expect("object")
+        .remove("courtesy_intents");
+    let responses = doc["responses"].as_object_mut().expect("object");
+    responses.retain(|k, _| !k.ends_with("/courtesy"));
+    let engine = Engine::from_json(&doc.to_string()).expect("loads without courtesy");
+    assert_eq!(
+        engine.process_str("ขอบคุณนะ ง่วงแล้ว").expect("valid").intent,
+        Intent::Unknown
+    );
+}

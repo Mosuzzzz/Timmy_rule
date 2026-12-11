@@ -119,6 +119,9 @@ struct RawFile {
     context_patterns: Vec<RawPattern>,
     #[serde(default)]
     keyword_filters: Option<RawFilters>,
+    /// Intents that are courtesies beside another topic, lightest first.
+    #[serde(default)]
+    courtesy_intents: Vec<String>,
     responses: RawResponses,
 }
 
@@ -196,6 +199,7 @@ pub(crate) struct Config {
     pub(crate) patterns: Vec<ContextPattern>,
     /// The keyword filters of each rule: its own, else the file's.
     pub(crate) filters: Vec<KeywordFilters>,
+    pub(crate) courtesy: Vec<Intent>,
     pub(crate) responses: Responses,
 }
 
@@ -250,12 +254,28 @@ pub(crate) fn load(text: &str) -> Result<Config, ConfigError> {
         }
         filters.push(chosen.unwrap_or_default());
     }
-    let responses = check_responses(raw.responses)?;
+    let mut courtesy: Vec<Intent> = Vec::with_capacity(raw.courtesy_intents.len());
+    for (n, name) in raw.courtesy_intents.iter().enumerate() {
+        let at = format!("courtesy_intents[{n}]");
+        let intent = Intent::from_name(name)
+            .filter(|i| !matches!(i, Intent::Unknown | Intent::EmptyInput))
+            .ok_or_else(|| err(ConfigErrorKind::InvalidIntent, &at, name.clone()))?;
+        if courtesy.contains(&intent) {
+            return Err(err(
+                ConfigErrorKind::InvalidIntent,
+                at,
+                format!("{name} twice"),
+            ));
+        }
+        courtesy.push(intent);
+    }
+    let responses = check_responses(raw.responses, &courtesy)?;
     Ok(Config {
         endings,
         rules,
         patterns,
         filters,
+        courtesy,
         responses,
     })
 }
@@ -409,7 +429,7 @@ fn check_pattern(p: &RawPattern, at: &str) -> Result<ContextPattern, ConfigError
     Ok(pattern)
 }
 
-fn check_responses(raw: RawResponses) -> Result<Responses, ConfigError> {
+fn check_responses(raw: RawResponses, courtesy: &[Intent]) -> Result<Responses, ConfigError> {
     let mut lists: Vec<(ResponseKey, Vec<String>)> = Vec::with_capacity(raw.0.len());
     for (name, texts) in raw.0 {
         let at = format!("responses[{name:?}]");
@@ -420,6 +440,15 @@ fn check_responses(raw: RawResponses) -> Result<Responses, ConfigError> {
                 "expected INTENT/path or INTENT/path/named for a path the intent can take, or SESSION/<status>",
             )
         })?;
+        if let Slot::Courtesy(intent) = key.slot
+            && !courtesy.contains(&intent)
+        {
+            return Err(err(
+                ConfigErrorKind::InvalidResponseKey,
+                at,
+                "a courtesy reply is only for an intent in courtesy_intents",
+            ));
+        }
         if lists.iter().any(|(k, _)| *k == key) {
             return Err(err(ConfigErrorKind::DuplicateResponseKey, at, name));
         }
@@ -448,7 +477,7 @@ fn check_responses(raw: RawResponses) -> Result<Responses, ConfigError> {
         }
         lists.push((key, texts));
     }
-    for slot in Slot::required() {
+    for slot in Slot::required().chain(courtesy.iter().map(|&i| Slot::Courtesy(i))) {
         let key = ResponseKey { slot, named: false };
         if !lists.iter().any(|(k, _)| *k == key) {
             return Err(err(

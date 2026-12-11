@@ -836,6 +836,7 @@
       "."
     ]
   },
+  "courtesy_intents": ["ACKNOWLEDGE", "LAUGH", "GREETING", "THANKS", "FAREWELL"],
   "responses": {
     "GREETING/matched": [
       "สวัสดีครับ ยินดีที่ได้คุยด้วยครับ",
@@ -894,6 +895,21 @@
     ],
     "EMPTY_INPUT/empty": [
       "กรุณาพิมพ์ข้อความก่อนครับ"
+    ],
+    "ACKNOWLEDGE/courtesy": [
+      "ครับ"
+    ],
+    "LAUGH/courtesy": [
+      "ฮ่า ๆ ครับ"
+    ],
+    "GREETING/courtesy": [
+      "สวัสดีครับ"
+    ],
+    "THANKS/courtesy": [
+      "ยินดีครับ"
+    ],
+    "FAREWELL/courtesy": [
+      "แล้วพบกันใหม่ครับ"
     ],
     "HOW_ARE_YOU/matched": [
       "ผมพร้อมคุยกับคุณอยู่ตรงนี้ครับ แล้วคุณล่ะครับ เป็นยังไงบ้าง",

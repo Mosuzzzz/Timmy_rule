@@ -2,7 +2,9 @@
 //!
 //! Keys are `INTENT/path` for engine decisions, with an optional
 //! `INTENT/path/named` list used once the session knows the user's name, and
-//! `SESSION/<status>` for the session's own replies about names. The n-th time
+//! `SESSION/<status>` for the session's own replies about names, and
+//! `INTENT/courtesy` for the short acknowledgement of a courtesy said along
+//! with another topic ("สวัสดีครับ" before the reply to "สบายดีไหม"). The n-th time
 //! a key is answered in a conversation uses its n-th reply in file order; past
 //! the end, the last reply repeats.
 
@@ -57,6 +59,7 @@ pub(crate) const SESSION_SLOTS: [(&str, bool); 15] = [
 ];
 
 pub(crate) const SESSION_PREFIX: &str = "SESSION/";
+pub(crate) const COURTESY_PATH: &str = "courtesy";
 
 /// What a reply list answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -64,6 +67,8 @@ pub(crate) enum Slot {
     Engine(Intent, Path),
     /// An entry of `SESSION_SLOTS`.
     Session(&'static str),
+    /// The acknowledgement of a courtesy intent beside another topic.
+    Courtesy(Intent),
 }
 
 impl Slot {
@@ -72,13 +77,14 @@ impl Slot {
         match self {
             Slot::Engine(intent, path) => format!("{}/{}", intent.as_str(), path.as_str()),
             Slot::Session(name) => format!("{SESSION_PREFIX}{name}"),
+            Slot::Courtesy(intent) => format!("{}/{COURTESY_PATH}", intent.as_str()),
         }
     }
 
     /// Whether `{name}` may appear in the plain list.
     pub(crate) fn always_named(self) -> bool {
         match self {
-            Slot::Engine(..) => false,
+            Slot::Engine(..) | Slot::Courtesy(_) => false,
             Slot::Session(name) => SESSION_SLOTS.iter().any(|&(n, named)| n == name && named),
         }
     }
@@ -157,6 +163,16 @@ pub(crate) fn parse_key(key: &str) -> Option<ResponseKey> {
     let mut parts = key.split('/');
     let intent = Intent::from_name(parts.next()?)?;
     let path_name = parts.next()?;
+    if path_name == COURTESY_PATH {
+        // Whether the intent is a courtesy intent is the loader's check.
+        if parts.next().is_some() || matches!(intent, Intent::Unknown | Intent::EmptyInput) {
+            return None;
+        }
+        return Some(ResponseKey {
+            slot: Slot::Courtesy(intent),
+            named: false,
+        });
+    }
     let path = REQUIRED
         .iter()
         .map(|&(_, p)| p)

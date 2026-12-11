@@ -1494,3 +1494,22 @@
 {"id":"au-1cd9a2a1ad021c43","text":"ถ้าเหนื่อยมากก็พักนะ","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-4b775907ad8ff9bb","text":"เหนื่อยมากจะตายแล้ว","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-838f6d910268b12d","text":"วันนี้เหนื่อยมากไหม","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-aa4504ec602291f4","text":"สวัสดีครับ สบายดีไหม","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-a22ab44fa6020f8c","text":"หวัดดี กินข้าวยัง","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-6d089b7de390835f","text":"ขอบคุณนะ ง่วงแล้ว","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-b0dd92cf44995454","text":"โอเค ขอบคุณครับ","source":"authored","intent":"THANKS","about_name":false}
+{"id":"au-8e9c4291de8775ce","text":"555 เก่งมาก","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-7c940f01842c7262","text":"บาย ง่วงแล้ว","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-19dbfbf10e3e7007","text":"ง่วงแล้ว บายนะ","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-9c8bb808500ff47f","text":"ขอบคุณครับ บาย","source":"authored","intent":"FAREWELL","about_name":false}
+{"id":"au-6dc4ff70aad93622","text":"hi ทำอะไรอยู่","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-8235119fcca17e4b","text":"โอเค เหนื่อยจัง","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-8d74a6c37c08329b","text":"สวัสดีครับ ขอบคุณครับ","source":"authored","intent":"THANKS","about_name":false}
+{"id":"au-b2d39572390ea45e","text":"ฮ่าๆ ขอบคุณนะ","source":"authored","intent":"THANKS","about_name":false}
+{"id":"au-2db97527b9af649e","text":"อ๋อ ขอบคุณครับ","source":"authored","intent":"THANKS","about_name":false}
+{"id":"au-ba820e82cc29aa7f","text":"สวัสดีค่ะ ช่วยหน่อยค่ะ","source":"authored","intent":"HELP","about_name":false}
+{"id":"au-7a736db9d93669c6","text":"เหนื่อยจัง เบื่อมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-a37c4309c049f56d","text":"ง่วง เศร้า","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-bcc72b29b6a5297f","text":"สบายดีไหม กินข้าวยัง","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-e6b2261cfb931728","text":"สวัสดีครับ ไม่เหนื่อยเลย","source":"authored","intent":"GREETING","about_name":false}
+{"id":"au-8e120aecd3c2516f","text":"ขอบคุณครับ แม่บอกว่าเหนื่อย","source":"authored","intent":"THANKS","about_name":false}

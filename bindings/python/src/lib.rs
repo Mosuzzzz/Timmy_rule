@@ -107,6 +107,15 @@ fn decision_dict<'py>(py: Python<'py>, d: &Decision) -> PyResult<Bound<'py, PyDi
     out.set_item("path", d.path().as_str())?;
     out.set_item("rule_id", d.rule_id())?;
     out.set_item("layer", d.layer)?;
+    match d.courtesy {
+        None => out.set_item("courtesy", py.None())?,
+        Some(c) => {
+            let courtesy = PyDict::new(py);
+            courtesy.set_item("intent", c.intent.as_str())?;
+            courtesy.set_item("first", c.first)?;
+            out.set_item("courtesy", courtesy)?;
+        }
+    }
     Ok(out)
 }
 
