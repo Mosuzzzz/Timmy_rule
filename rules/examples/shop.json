@@ -1,6 +1,12 @@
 {
   "format": 1,
-  "intents": ["SHOP_HOURS", "SHOP_LOCATION"],
+  "intents": [
+    "SHOP_HOURS",
+    "SHOP_LOCATION",
+    "CHECK_ORDER",
+    "FIND_PRODUCT",
+    "CANCEL_ORDER"
+  ],
   "rules": [
     {
       "id": "shop.hours",
@@ -8,13 +14,39 @@
       "priority": 0,
       "specificity": 1,
       "layer": 2,
-      "phrases": ["ร้านเปิดกี่โมง", "เปิดกี่โมง", "ร้านปิดกี่โมง", "ปิดกี่โมง", "เปิดวันไหนบ้าง"],
-      "keywords": ["เปิดกี่โมง", "ปิดกี่โมง"],
+      "phrases": [
+        "ร้านเปิดกี่โมง",
+        "เปิดกี่โมง",
+        "ร้านปิดกี่โมง",
+        "ปิดกี่โมง",
+        "เปิดวันไหนบ้าง"
+      ],
+      "keywords": [
+        "เปิดกี่โมง",
+        "ปิดกี่โมง"
+      ],
       "keyword_filters": {
         "max_length": 60,
-        "block_before": ["ไม่", "เขา", "บอกว่า", "ร้านอื่น"],
-        "block_after": ["ไม่", "แต่"],
-        "allow_after": ["ครับ", "คะ", "ค่ะ", "นะ", "บ้าง", "วันนี้", "พรุ่งนี้", "?"]
+        "block_before": [
+          "ไม่",
+          "เขา",
+          "บอกว่า",
+          "ร้านอื่น"
+        ],
+        "block_after": [
+          "ไม่",
+          "แต่"
+        ],
+        "allow_after": [
+          "ครับ",
+          "คะ",
+          "ค่ะ",
+          "นะ",
+          "บ้าง",
+          "วันนี้",
+          "พรุ่งนี้",
+          "?"
+        ]
       }
     },
     {
@@ -23,7 +55,56 @@
       "priority": 0,
       "specificity": 1,
       "layer": 2,
-      "phrases": ["ร้านอยู่ที่ไหน", "ร้านอยู่ไหน", "ไปร้านยังไง"]
+      "phrases": [
+        "ร้านอยู่ที่ไหน",
+        "ร้านอยู่ไหน",
+        "ไปร้านยังไง"
+      ]
+    },
+    {
+      "id": "shop.order-check",
+      "intent": "CHECK_ORDER",
+      "priority": 0,
+      "specificity": 1,
+      "layer": 2,
+      "phrases": [
+        "เช็กออเดอร์",
+        "เช็คออเดอร์",
+        "ออเดอร์ถึงไหนแล้ว"
+      ],
+      "templates": [
+        "เช็กออเดอร์ {order_no}",
+        "เช็คออเดอร์ {order_no}",
+        "ออเดอร์ {order_no} ถึงไหนแล้ว"
+      ]
+    },
+    {
+      "id": "shop.product-find",
+      "intent": "FIND_PRODUCT",
+      "priority": 0,
+      "specificity": 1,
+      "layer": 2,
+      "phrases": [
+        "ค้นหาสินค้า"
+      ],
+      "templates": [
+        "ค้นหาสินค้า {product}",
+        "ร้านมี {product} ไหม",
+        "ร้านมี {product} มั้ย"
+      ]
+    },
+    {
+      "id": "shop.order-cancel",
+      "intent": "CANCEL_ORDER",
+      "priority": 0,
+      "specificity": 1,
+      "layer": 2,
+      "phrases": [
+        "ยกเลิกออเดอร์"
+      ],
+      "templates": [
+        "ยกเลิกออเดอร์ {order_no}"
+      ]
     }
   ],
   "responses": {
@@ -32,6 +113,75 @@
     ],
     "SHOP_LOCATION/matched": [
       "ร้านอยู่ตรงข้ามตลาดครับ ถ้าหลงโทรมาถามได้เลยครับ"
+    ],
+    "CHECK_ORDER/matched": [
+      "ขอเช็กออเดอร์ {order_no} ให้นะครับ"
+    ],
+    "CHECK_ORDER/missing": [
+      "ขอเลขออเดอร์ด้วยครับ เช่น เช็กออเดอร์ 1234"
+    ],
+    "CHECK_ORDER/done": [
+      "ออเดอร์ {order_no}: {result}"
+    ],
+    "CHECK_ORDER/failed": [
+      "ขอโทษครับ เช็กออเดอร์ {order_no} ไม่ได้ ({result})"
+    ],
+    "FIND_PRODUCT/matched": [
+      "ขอค้นหา {product} ให้นะครับ"
+    ],
+    "FIND_PRODUCT/missing": [
+      "อยากให้ค้นหาสินค้าอะไรครับ"
+    ],
+    "FIND_PRODUCT/done": [
+      "{result}"
+    ],
+    "FIND_PRODUCT/failed": [
+      "ขอโทษครับ ค้นหา {product} ไม่ได้ ({result})"
+    ],
+    "CANCEL_ORDER/matched": [
+      "จะยกเลิกออเดอร์ {order_no} ใช่ไหมครับ"
+    ],
+    "CANCEL_ORDER/missing": [
+      "จะยกเลิกออเดอร์เลขอะไรครับ"
+    ],
+    "CANCEL_ORDER/done": [
+      "ยกเลิกออเดอร์ {order_no} แล้วครับ"
+    ],
+    "CANCEL_ORDER/failed": [
+      "ขอโทษครับ ยกเลิกออเดอร์ {order_no} ไม่ได้ ({result})"
     ]
-  }
+  },
+  "actions": [
+    {
+      "intent": "CHECK_ORDER",
+      "name": "check_order",
+      "slots": [
+        {
+          "name": "order_no",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "intent": "FIND_PRODUCT",
+      "name": "find_product",
+      "slots": [
+        {
+          "name": "product",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "intent": "CANCEL_ORDER",
+      "name": "cancel_order",
+      "slots": [
+        {
+          "name": "order_no",
+          "type": "number"
+        }
+      ],
+      "confirm": true
+    }
+  ]
 }

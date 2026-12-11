@@ -89,6 +89,82 @@ core ไม่อ่านไฟล์เอง คุณอ่านไฟล�
 - **ลำดับคำตอบ:** ครั้งที่ n ที่เรื่องนี้ถูกตอบในบทสนทนา Tim ใช้คำตอบที่ n พอหมดรายการ Tim วนกลับไปคำตอบแรก (ในรายการเดียวกันห้ามมีคำตอบซ้ำ)
 - **แบบ `/named`:** ใช้เมื่อ Tim รู้ชื่อผู้ใช้แล้ว และใส่ `{name}` ได้เฉพาะรายการนี้
 
+## เรียกฟังก์ชันของคุณเอง
+
+Tim สั่งงานโปรแกรมของคุณได้ เช่น เช็กออเดอร์ ค้นหาสินค้า **Tim ไม่เรียกอะไรเอง** แค่บอกว่าควรเรียกฟังก์ชันไหนด้วยค่าอะไร โปรแกรมของคุณเป็นคนเรียก แล้วส่งผลกลับให้ Tim เลือกคำตอบ ตัวอย่างอยู่ใน [`shop.json`](../rules/examples/shop.json) และ [`shop_actions.py`](../rules/examples/shop_actions.py)
+
+```bash
+.tools/python/cpython-3.14-macos-aarch64-none/bin/python3.14 -B -I bindings/python/chat.py --debug \
+    --rules rules/examples/shop.json --actions rules/examples/shop_actions.py
+```
+
+```
+> เช็กออเดอร์ 1234
+Tim: ขอเช็กออเดอร์ 1234 ให้นะครับ
+Tim: ออเดอร์ 1234: กำลังจัดส่ง ถึงพรุ่งนี้
+> เช็กออเดอร์ครับ
+Tim: ขอเลขออเดอร์ด้วยครับ เช่น เช็กออเดอร์ 1234
+```
+
+ในไฟล์เสริมมี 3 ส่วน:
+
+```json
+"intents": ["CHECK_ORDER"],
+"actions": [
+  {"intent": "CHECK_ORDER", "name": "check_order",
+   "slots": [{"name": "order_no", "type": "number"}], "confirm": false}
+],
+"rules": [
+  {"id": "shop.order-check", "intent": "CHECK_ORDER", "priority": 0, "specificity": 1, "layer": 2,
+   "phrases": ["เช็กออเดอร์"], "templates": ["เช็กออเดอร์ {order_no}"]}
+],
+"responses": {
+  "CHECK_ORDER/matched": ["ขอเช็กออเดอร์ {order_no} ให้นะครับ"],
+  "CHECK_ORDER/missing": ["ขอเลขออเดอร์ด้วยครับ"],
+  "CHECK_ORDER/done":    ["ออเดอร์ {order_no}: {result}"],
+  "CHECK_ORDER/failed":  ["ขอโทษครับ เช็กออเดอร์ {order_no} ไม่ได้ ({result})"]
+}
+```
+
+- **`actions`:** หนึ่งเรื่องมีได้หนึ่งฟังก์ชัน และต้องเป็นเรื่องที่ประกาศใน `intents` ชื่อฟังก์ชันและชื่อค่าใช้ `a-z 0-9 _` และห้ามตั้งชื่อค่าว่า `name` หรือ `result`
+- **ชนิดของค่า:**
+  - `number`: ตัวเลขไทยหรืออารบิก ส่งออกเป็นเลขอารบิก
+  - `text`: 1–3 คำ ยาวไม่เกิน 40 ตัว ส่งออกตามที่ผู้ใช้พิมพ์
+- **`templates`:**
+  - ใช้ได้เฉพาะกฎชั้น 2 ต้องตรงทั้งประโยค
+  - ช่องว่างในแม่แบบจะพิมพ์หรือไม่พิมพ์ก็ได้
+  - คำลงท้ายอย่าง "ครับ" ตัดออกได้
+  - กฎที่มีแต่ `templates` ไม่ต้องมี `phrases`
+- **`confirm: true`:** ใช้กับสิ่งที่ย้อนกลับไม่ได้ เช่น ยกเลิก ลบ ส่ง โปรแกรมต้องถามผู้ใช้ก่อนเรียก
+- **คำตอบ:**
+  - เรื่องที่มีฟังก์ชันต้องมี `matched`, `missing`, `done` และ `failed`
+  - `{ชื่อค่า}` ใช้ได้ใน `matched`, `done` และ `failed`
+  - `{result}` ใช้ได้เฉพาะใน `done` และ `failed`
+
+**Tim ไม่สั่งเรียกฟังก์ชันเมื่อ:**
+- ไม่เข้าใจ หรือข้อความตีความได้หลายเรื่อง
+- ประโยคไม่ตรงแม่แบบทั้งประโยค เช่น "ไม่ต้องยกเลิกออเดอร์ 1234" หรือ "เขายกเลิกออเดอร์ 1234 ไปแล้ว"
+- ค่าขาดหรือผิดชนิด กรณีนี้ Tim ถามกลับแทนการเดา
+
+ในโค้ด:
+
+```python
+r = tim.process_text("เช็กออเดอร์ 1234")
+a = r["action"]          # {"name": "check_order", "args": {"order_no": "1234"}, "confirm": False}
+out = check_order(**a["args"])
+tim.action_reply(a["name"], list(a["args"].items()), True, out)   # "ออเดอร์ 1234: ..."
+```
+
+```rust
+let reply = engine.process_str("เช็กออเดอร์ 1234")?;
+if let Some(a) = &reply.action {
+    let out = my_functions(&a.name, &a.args);            // ของคุณเอง
+    engine.action_reply(a, &timmy_rule::ActionOutcome::Done(out));
+}
+```
+
+`--actions` โหลดไฟล์ Python แล้วรันในเครื่องคุณ ใช้เฉพาะไฟล์ที่เชื่อถือได้
+
 ## Tim ตัดสินอย่างไร (สรุป)
 
 - **ประโยคตรงหลายเรื่อง:** Tim ตอบว่าไม่เข้าใจ ยกเว้นเรื่องหนึ่งเป็นคำสุภาพ เช่น "สวัสดีครับ ร้านเปิดกี่โมง"

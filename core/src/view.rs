@@ -105,23 +105,26 @@ pub(crate) fn view(text: &[u32]) -> View {
 /// are cut, keeping at least one code point. Longest ending first.
 pub(crate) fn without_endings(clause: &[u32], endings: &[Vec<u32>]) -> usize {
     let mut len = clause.len();
-    loop {
-        let rest = &clause[..len];
-        let cut = endings
-            .iter()
-            .filter(|e| !e.is_empty() && e.len() < rest.len() && rest.ends_with(e))
-            .map(Vec::len)
-            .max();
-        match cut {
-            Some(n) => {
-                len -= n;
-                while len > 1 && clause[len - 1] == 0x20 {
-                    len -= 1;
-                }
-            }
-            None => return len,
-        }
+    while let Some(shorter) = cut_one(clause, len, endings) {
+        len = shorter;
     }
+    len
+}
+
+/// `clause[..len]` with its longest trailing ending and the spaces before it
+/// cut, keeping at least one code point; `None` if no ending ends it.
+pub(crate) fn cut_one(clause: &[u32], len: usize, endings: &[Vec<u32>]) -> Option<usize> {
+    let rest = clause.get(..len)?;
+    let n = endings
+        .iter()
+        .filter(|e| !e.is_empty() && e.len() < rest.len() && rest.ends_with(e))
+        .map(Vec::len)
+        .max()?;
+    let mut len = len - n;
+    while len > 1 && clause[len - 1] == 0x20 {
+        len -= 1;
+    }
+    Some(len)
 }
 
 #[cfg(test)]

@@ -461,8 +461,9 @@ pub fn transition(
     };
     let key = slot.key();
     let count = next_state.reply_count(&key);
+    let action = delegated.as_ref().and_then(|d| d.action.as_ref());
     let mut response = engine
-        .reply(&slot, fill.as_deref(), count)
+        .reply_with(&slot, fill.as_deref(), count, action)
         .unwrap_or_else(|| LAST_RESORT_REPLY.to_owned());
     next_state.reply_counts.insert(key, count.saturating_add(1));
     // A courtesy beside the topic: its short reply, without the name.

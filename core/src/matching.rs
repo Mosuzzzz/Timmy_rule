@@ -1,6 +1,7 @@
 //! Whole-clause matching from the prototype's `thai_ai/matching.py`, for
 //! layer 1 (exact) and layer 2 (the matching view with endings cut).
 
+use crate::actions::Template;
 use crate::candidates::Span;
 use crate::guards::{ContextPattern, Scope, contextual_evidence};
 use crate::rules::{Intent, Literals, Rule};
@@ -12,6 +13,8 @@ use crate::view::without_endings;
 pub(crate) struct ClauseLayer<'a> {
     pub(crate) literals: &'a [Literals],
     pub(crate) endings: &'a [Vec<u32>],
+    /// Each rule's templates (none in layer 1).
+    pub(crate) templates: &'a [Vec<Template>],
 }
 
 impl ClauseLayer<'_> {
@@ -19,6 +22,12 @@ impl ClauseLayer<'_> {
         self.literals
             .get(rule)
             .is_some_and(|l| l.phrases.iter().any(|p| p == text))
+    }
+
+    fn template(&self, rule: usize, clause: &[u32]) -> bool {
+        self.templates
+            .get(rule)
+            .is_some_and(|ts| ts.iter().any(|t| t.find(clause, self.endings).is_some()))
     }
 
     fn signal(&self, rule: usize, text: &[u32]) -> bool {
@@ -52,6 +61,7 @@ fn match_clause(
     layer: ClauseLayer<'_>,
     patterns: &[ContextPattern],
 ) -> Vec<Match> {
+    let full = clause;
     let clause = &clause[..without_endings(clause, layer.endings)];
     let whole = (offset, offset + clause.len());
     let direct = |rule: usize| Match {
@@ -61,9 +71,19 @@ fn match_clause(
         pair_side: None,
     };
     let Some(((start, end), scope)) = contextual_evidence(patterns, clause) else {
+        // A template keeps its value even where the value looks like an
+        // ending ("เช็กออเดอร์ 555"), so it is tried on the uncut clause.
         return (0..rules.len())
-            .filter(|&i| layer.phrase(i, clause))
-            .map(direct)
+            .filter_map(|i| {
+                if layer.template(i, full) {
+                    Some(Match {
+                        span: (offset, offset + full.len()),
+                        ..direct(i)
+                    })
+                } else {
+                    layer.phrase(i, clause).then(|| direct(i))
+                }
+            })
             .collect();
     };
 

@@ -16,8 +16,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList, PyString, PyTuple};
 
 use timmy_core::{
-    Decision, Engine, MAX_LAYER, NameFact, NameProvenance, SessionError, SessionState,
-    SessionVersion, TransitionResult,
+    Action, ActionOutcome, Decision, Engine, MAX_LAYER, NameFact, NameProvenance, SessionError,
+    SessionState, SessionVersion, TransitionResult,
 };
 
 create_exception!(timmy_rule, InvalidSessionMetadataError, PyValueError);
@@ -119,6 +119,8 @@ fn decision_dict<'py>(py: Python<'py>, d: &Decision) -> PyResult<Bound<'py, PyDi
     out.set_item("path", d.path().as_str())?;
     out.set_item("rule_id", d.rule_id())?;
     out.set_item("layer", d.layer)?;
+    out.set_item("action", action_dict(py, d.action.as_ref())?)?;
+    out.set_item("missing", d.missing.as_deref())?;
     match &d.courtesy {
         None => out.set_item("courtesy", py.None())?,
         Some(c) => {
@@ -129,6 +131,21 @@ fn decision_dict<'py>(py: Python<'py>, d: &Decision) -> PyResult<Bound<'py, PyDi
         }
     }
     Ok(out)
+}
+
+fn action_dict<'py>(py: Python<'py>, a: Option<&Action>) -> PyResult<Bound<'py, PyAny>> {
+    let Some(a) = a else {
+        return Ok(py.None().into_bound(py));
+    };
+    let out = PyDict::new(py);
+    out.set_item("name", &a.name)?;
+    let args = PyDict::new(py);
+    for (k, v) in &a.args {
+        args.set_item(k, v)?;
+    }
+    out.set_item("args", args)?;
+    out.set_item("confirm", a.confirm)?;
+    Ok(out.into_any())
 }
 
 fn version_dict<'py>(py: Python<'py>, v: &SessionVersion) -> PyResult<Bound<'py, PyDict>> {
@@ -282,6 +299,7 @@ fn process_with<'py>(
     out.set_item("intent", r.intent.as_str())?;
     out.set_item("response", r.response)?;
     out.set_item("rule_id", r.rule_id)?;
+    out.set_item("action", action_dict(py, r.action.as_ref())?)?;
     Ok(out)
 }
 
@@ -373,6 +391,30 @@ impl Rules {
         max_layer: u8,
     ) -> PyResult<Bound<'py, PyDict>> {
         process_with(py, at_layer(&self.engines, max_layer)?, text)
+    }
+
+    /// Tim's reply after the program called `name` with `args`: `ok` and
+    /// the function's result text. `None` for an undeclared function.
+    #[pyo3(signature = (name, args, ok, result))]
+    fn action_reply(
+        &self,
+        name: String,
+        args: Vec<(String, String)>,
+        ok: bool,
+        result: String,
+    ) -> PyResult<Option<String>> {
+        let engine = at_layer(&self.engines, MAX_LAYER)?;
+        let action = Action {
+            name,
+            args,
+            confirm: false,
+        };
+        let outcome = if ok {
+            ActionOutcome::Done(result)
+        } else {
+            ActionOutcome::Failed(result)
+        };
+        Ok(engine.action_reply(&action, &outcome))
     }
 
     #[pyo3(signature = (text, state, *, session_id, turn_id, max_layer = MAX_LAYER))]

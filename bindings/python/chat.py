@@ -1,16 +1,21 @@
 """Chat with Tim in a terminal through the Python binding.
 
     python3.14 -B -I tools/build_python.py
-    python3.14 -B -I bindings/python/chat.py [--debug] [--rules FILE]...
+    python3.14 -B -I bindings/python/chat.py [--debug] [--rules FILE]... [--actions FILE]
 
 One message per line; /reset starts a new conversation; Ctrl-D quits.
 --debug also shows the intent or session status and the rule that decided.
 --rules lays a rules file of your own over Tim's (docs/CUSTOM_RULES.md);
 give it more than once for several files, later files winning.
+--actions loads a Python file of your own functions for the rules files'
+actions (rules/examples/shop_actions.py): Tim says which to call with which
+values, this program calls it and Tim answers with the result. Only use a
+file you trust: it runs as you. An action marked confirm is asked first.
 Tim remembers your name only while this program runs. Nothing is saved.
 """
 
 import argparse
+import runpy
 import sys
 from pathlib import Path
 
@@ -24,7 +29,12 @@ def main():
     parser = argparse.ArgumentParser(description="คุยกับ Tim")
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--rules", action="append", default=[], metavar="FILE")
+    parser.add_argument("--actions", metavar="FILE")
     args = parser.parse_args()
+    try:
+        functions = runpy.run_path(args.actions) if args.actions else {}
+    except (OSError, SyntaxError) as e:
+        sys.exit(f"อ่านไฟล์ฟังก์ชันไม่ได้: {e}")
     debug = args.debug
     try:
         tim = timmy_rule.Rules([Path(f).read_text(encoding="utf-8") for f in args.rules])
@@ -59,8 +69,12 @@ def main():
         if t["base"] == state["version"]:
             state = t["next_state"]
         result = t["result"]
+        d = result["delegated"]
+        action = d and d["action"]
+        if action:
+            print(f"Tim: {result['response']}")
+            result = dict(result, response=call(tim, action, functions, interactive))
         if debug:
-            d = result["delegated"]
             label = (f"{d['intent']} {d['rule_id'] or '-'} L{d['layer']}" if d
                      else f"{result['status']} {result['evidence']['rule_id']}")
             print(f"Tim: {result['response']}  [{label}]")
@@ -68,6 +82,29 @@ def main():
             print(f"Tim: {result['response']}")
     if interactive:
         print()
+
+
+def call(tim, action, functions, interactive):
+    """Run one action Tim asked for and return Tim's reply to its result."""
+    name, args = action["name"], action["args"]
+    fn = functions.get(name)
+    if not callable(fn):
+        return f"(ไม่มีฟังก์ชัน {name} ใน --actions จึงไม่ได้เรียก)"
+    if action["confirm"]:
+        if not interactive:
+            return f"(ข้าม {name}: ต้องยืนยันก่อน)"
+        try:
+            answer = input(f"เรียก {name}({args}) ไหม [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() != "y":
+            return "ไม่ได้ทำให้ครับ"
+    try:
+        ok, out = True, str(fn(**args))
+    except Exception as e:  # the program's own function failed
+        ok, out = False, str(e)
+    reply = tim.action_reply(name, list(args.items()), ok, out)
+    return reply or out
 
 
 if __name__ == "__main__":

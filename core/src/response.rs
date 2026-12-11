@@ -9,6 +9,7 @@
 //! the end the list starts again, and a list has no repeats, so the same reply
 //! never comes twice in a row (Mosu, 11 Dec 2569).
 
+use crate::actions::fill;
 use crate::resolver::Path;
 use crate::rules::Intent;
 
@@ -29,10 +30,14 @@ pub(crate) const REQUIRED: [(Intent, Path); 11] = [
     (Intent::EmptyInput, Path::Empty),
 ];
 
-/// Whether a decision can give `intent` the path `path`.
-fn reachable(intent: &Intent, path: Path) -> bool {
+/// Whether a decision can give `intent` the path `path`; an intent with an
+/// action also has `missing`, `done` and `failed`.
+fn reachable(intent: &Intent, path: Path, has_action: bool) -> bool {
     match intent {
-        Intent::Custom(_) => path == Path::Matched,
+        Intent::Custom(_) => {
+            path == Path::Matched
+                || (has_action && matches!(path, Path::Missing | Path::Done | Path::Failed))
+        }
         _ => REQUIRED.iter().any(|(i, p)| i == intent && *p == path),
     }
 }
@@ -135,6 +140,18 @@ impl Responses {
     /// time), cycling through the list, with `{name}` filled. The `/named` list is used when `name` is
     /// given and the list exists.
     pub(crate) fn pick(&self, slot: &Slot, name: Option<&str>, count: u32) -> Option<String> {
+        self.pick_with(slot, name, count, &[])
+    }
+
+    /// `pick` with an action's `{slot}` values (and `{result}`) filled too,
+    /// all in one pass.
+    pub(crate) fn pick_with(
+        &self,
+        slot: &Slot,
+        name: Option<&str>,
+        count: u32,
+        values: &[(&str, &str)],
+    ) -> Option<String> {
         let list = name
             .and_then(|_| self.list(slot, true))
             .or_else(|| self.list(slot, false))?;
@@ -142,17 +159,20 @@ impl Responses {
             .unwrap_or(usize::MAX)
             .checked_rem(list.len())?;
         let reply = list.get(index)?;
-        Some(match name {
-            Some(name) => reply.replace("{name}", name),
-            None => reply.clone(),
-        })
+        let mut all: Vec<(&str, &str)> = name.map(|n| ("name", n)).into_iter().collect();
+        all.extend_from_slice(values);
+        Some(fill(reply, &all))
     }
 }
 
 /// Parse a `responses` key: `INTENT/path` or `INTENT/path/named` for a pair a
 /// decision can produce, `INTENT/courtesy`, or `SESSION/<slot>`. `intent`
 /// finds an intent by name, declared ones included.
-pub(crate) fn parse_key(key: &str, intent: impl Fn(&str) -> Option<Intent>) -> Option<ResponseKey> {
+pub(crate) fn parse_key(
+    key: &str,
+    intent: impl Fn(&str) -> Option<Intent>,
+    has_action: impl Fn(&Intent) -> bool,
+) -> Option<ResponseKey> {
     if let Some(name) = key.strip_prefix(SESSION_PREFIX) {
         let &(slot, _) = SESSION_SLOTS.iter().find(|&&(n, _)| n == name)?;
         return Some(ResponseKey {
@@ -173,16 +193,13 @@ pub(crate) fn parse_key(key: &str, intent: impl Fn(&str) -> Option<Intent>) -> O
             named: false,
         });
     }
-    let path = REQUIRED
-        .iter()
-        .map(|&(_, p)| p)
-        .find(|p| p.as_str() == path_name)?;
+    let path = Path::ALL.into_iter().find(|p| p.as_str() == path_name)?;
     let named = match parts.next() {
         None => false,
         Some("named") => true,
         Some(_) => return None,
     };
-    if parts.next().is_some() || !reachable(&intent, path) {
+    if parts.next().is_some() || !reachable(&intent, path, has_action(&intent)) {
         return None;
     }
     Some(ResponseKey {
@@ -200,7 +217,7 @@ mod tests {
         let custom = |n: &str| {
             Intent::from_name(n).or_else(|| (n == "SHOP").then(|| Intent::Custom("SHOP".into())))
         };
-        let parse_key = |k: &str| parse_key(k, custom);
+        let parse_key = |k: &str| parse_key(k, custom, |_| false);
         let shop = (Intent::Custom("SHOP".into()), Path::Matched);
         for (intent, path) in REQUIRED.into_iter().chain([shop]) {
             let key = format!("{}/{}", intent.as_str(), path.as_str());

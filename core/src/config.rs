@@ -8,6 +8,7 @@ use std::fmt;
 use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 
+use crate::actions::{ActionDef, RESERVED_SLOTS, SlotKind, Template, is_action_name, placeholders};
 use crate::guards::{ContextPattern, Scope, compile};
 use crate::keywords::KeywordFilters;
 use crate::resolver::Path;
@@ -46,6 +47,11 @@ pub enum ConfigErrorKind {
     /// Empty, blank, or containing a character the core refuses.
     InvalidResponse,
     NameOutsideNamed,
+    /// An `actions` entry: its intent, function name or slots.
+    InvalidAction,
+    /// A rule template: an unknown slot, no slot, two slots side by side, or
+    /// a rule whose intent has no action.
+    InvalidTemplate,
 }
 
 impl ConfigErrorKind {
@@ -72,6 +78,8 @@ impl ConfigErrorKind {
             Self::NoResponses => "no_responses",
             Self::InvalidResponse => "invalid_response",
             Self::NameOutsideNamed => "name_outside_named",
+            Self::InvalidAction => "invalid_action",
+            Self::InvalidTemplate => "invalid_template",
         }
     }
 }
@@ -127,6 +135,9 @@ struct RawFile {
     /// Intents that are courtesies beside another topic, lightest first.
     #[serde(default)]
     courtesy_intents: Vec<String>,
+    /// Functions for declared intents, called by the program that uses Tim.
+    #[serde(default)]
+    actions: Vec<RawAction>,
     responses: RawResponses,
 }
 
@@ -149,7 +160,28 @@ struct RawOverlay {
     #[serde(default)]
     courtesy_intents: Vec<String>,
     #[serde(default)]
+    actions: Vec<RawAction>,
+    #[serde(default)]
     responses: RawResponses,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAction {
+    intent: String,
+    name: String,
+    #[serde(default)]
+    slots: Vec<RawSlot>,
+    #[serde(default)]
+    confirm: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSlot {
+    name: String,
+    #[serde(rename = "type")]
+    kind: String,
 }
 
 #[derive(Clone, Deserialize)]
@@ -182,6 +214,10 @@ struct RawRule {
     signals: Vec<String>,
     #[serde(default)]
     keywords: Vec<String>,
+    /// Literals with `{slot}` placeholders that also find an action's values
+    /// (layer 2 only).
+    #[serde(default)]
+    templates: Vec<String>,
     /// Filters for this rule's keywords, in place of the file's.
     #[serde(default)]
     keyword_filters: Option<RawFilters>,
@@ -231,6 +267,9 @@ pub(crate) struct Config {
     /// Intents the files declared, in order.
     pub(crate) declared: Vec<Intent>,
     pub(crate) responses: Responses,
+    pub(crate) actions: Vec<ActionDef>,
+    /// Each rule's compiled templates.
+    pub(crate) templates: Vec<Vec<Template>>,
 }
 
 /// A JSON object read as `T`, straight from the text so duplicate keys are
@@ -270,6 +309,9 @@ pub(crate) fn load(base: &str, overlays: &[&str]) -> Result<Config, ConfigError>
     let mut intent_at: Vec<String> = (0..raw.intents.len())
         .map(|n| format!("intents[{n}]"))
         .collect();
+    let mut action_at: Vec<String> = (0..raw.actions.len())
+        .map(|n| format!("actions[{n}]"))
+        .collect();
     for (o, text) in overlays.iter().enumerate() {
         let here = format!("overlay[{o}]");
         let over: RawOverlay = parse_object(text, &here)?;
@@ -284,6 +326,10 @@ pub(crate) fn load(base: &str, overlays: &[&str]) -> Result<Config, ConfigError>
             }
         }
         raw.context_patterns.extend(over.context_patterns);
+        for (n, action) in over.actions.into_iter().enumerate() {
+            raw.actions.push(action);
+            action_at.push(format!("{here}.actions[{n}]"));
+        }
         for name in over.courtesy_intents {
             if !raw.courtesy_intents.contains(&name) {
                 raw.courtesy_intents.push(name);
@@ -337,7 +383,7 @@ pub(crate) fn load(base: &str, overlays: &[&str]) -> Result<Config, ConfigError>
             }
         }
     }
-    check(raw, &rule_at, &intent_at)
+    check(raw, &rule_at, &intent_at, &action_at)
 }
 
 /// The declared intents, each checked: a valid new name, declared once.
@@ -366,11 +412,17 @@ fn declare(names: &[String], at: &[String]) -> Result<Vec<Intent>, ConfigError> 
     Ok(declared)
 }
 
-fn check(raw: RawFile, rule_at: &[String], intent_at: &[String]) -> Result<Config, ConfigError> {
+fn check(
+    raw: RawFile,
+    rule_at: &[String],
+    intent_at: &[String],
+    action_at: &[String],
+) -> Result<Config, ConfigError> {
     let declared = declare(&raw.intents, intent_at)?;
     let find = |name: &str| {
         Intent::from_name(name).or_else(|| declared.iter().find(|i| i.as_str() == name).cloned())
     };
+    let actions = check_actions(&raw.actions, action_at, &declared)?;
     let endings = literal_list(&raw.endings, "endings")?;
     let mut rules: Vec<Rule> = Vec::with_capacity(raw.rules.len());
     for (r, at) in raw.rules.iter().zip(rule_at) {
@@ -383,6 +435,10 @@ fn check(raw: RawFile, rule_at: &[String], intent_at: &[String]) -> Result<Confi
             ));
         }
         rules.push(rule);
+    }
+    let mut templates: Vec<Vec<Template>> = Vec::with_capacity(rules.len());
+    for ((r, rule), at) in raw.rules.iter().zip(&rules).zip(rule_at) {
+        templates.push(check_templates(r, rule, at, &actions)?);
     }
     let patterns = raw
         .context_patterns
@@ -427,7 +483,7 @@ fn check(raw: RawFile, rule_at: &[String], intent_at: &[String]) -> Result<Confi
         }
         courtesy.push(intent);
     }
-    let responses = check_responses(raw.responses, &courtesy, &declared, &find)?;
+    let responses = check_responses(raw.responses, &courtesy, &declared, &actions, &find)?;
     Ok(Config {
         endings,
         rules,
@@ -436,7 +492,123 @@ fn check(raw: RawFile, rule_at: &[String], intent_at: &[String]) -> Result<Confi
         courtesy,
         declared,
         responses,
+        actions,
+        templates,
     })
+}
+
+fn action_err(at: &str, detail: impl Into<String>) -> ConfigError {
+    err(ConfigErrorKind::InvalidAction, at, detail)
+}
+
+/// Each action: for a declared intent without another action, a function
+/// name `[a-z][a-z0-9_]*` not used before, and named slots of a known type.
+fn check_actions(
+    raw: &[RawAction],
+    at: &[String],
+    declared: &[Intent],
+) -> Result<Vec<ActionDef>, ConfigError> {
+    let mut out: Vec<ActionDef> = Vec::with_capacity(raw.len());
+    for (a, at) in raw.iter().zip(at) {
+        let intent = declared
+            .iter()
+            .find(|i| i.as_str() == a.intent)
+            .cloned()
+            .ok_or_else(|| {
+                action_err(
+                    &format!("{at}.intent"),
+                    format!(
+                        "{}: an action is for an intent declared in intents",
+                        a.intent
+                    ),
+                )
+            })?;
+        if out.iter().any(|d| d.intent == intent) {
+            return Err(action_err(
+                &format!("{at}.intent"),
+                format!("{} has an action already", a.intent),
+            ));
+        }
+        if !is_action_name(&a.name) || out.iter().any(|d| d.name == a.name) {
+            return Err(action_err(
+                &format!("{at}.name"),
+                format!(
+                    "{:?}: use a-z, 0-9 and _, start with a letter, at most 48 long, once",
+                    a.name
+                ),
+            ));
+        }
+        let mut slots: Vec<(String, SlotKind)> = Vec::with_capacity(a.slots.len());
+        for (n, slot) in a.slots.iter().enumerate() {
+            let here = format!("{at}.slots[{n}]");
+            if !is_action_name(&slot.name)
+                || RESERVED_SLOTS.contains(&slot.name.as_str())
+                || slots.iter().any(|(s, _)| *s == slot.name)
+            {
+                return Err(action_err(
+                    &format!("{here}.name"),
+                    format!(
+                        "{:?}: a-z, 0-9 and _, once, and not name or result",
+                        slot.name
+                    ),
+                ));
+            }
+            let kind = SlotKind::from_name(&slot.kind).ok_or_else(|| {
+                action_err(
+                    &format!("{here}.type"),
+                    format!("{:?}: number or text", slot.kind),
+                )
+            })?;
+            slots.push((slot.name.clone(), kind));
+        }
+        out.push(ActionDef {
+            intent,
+            name: a.name.clone(),
+            slots,
+            confirm: a.confirm,
+        });
+    }
+    Ok(out)
+}
+
+/// A rule's templates: layer 2, for an intent with an action, each a
+/// normalized literal with known slots.
+fn check_templates(
+    r: &RawRule,
+    rule: &Rule,
+    at: &str,
+    actions: &[ActionDef],
+) -> Result<Vec<Template>, ConfigError> {
+    if r.templates.is_empty() {
+        return Ok(Vec::new());
+    }
+    let here = format!("{at}.templates");
+    let template_err = |at: &str, detail: String| err(ConfigErrorKind::InvalidTemplate, at, detail);
+    if rule.layer != 2 {
+        return Err(template_err(
+            &here,
+            "templates are for layer-2 rules".into(),
+        ));
+    }
+    let action = actions
+        .iter()
+        .find(|a| a.intent == rule.intent)
+        .ok_or_else(|| {
+            template_err(
+                &here,
+                format!("{} has no action to fill", rule.intent.as_str()),
+            )
+        })?;
+    let mut out = Vec::with_capacity(r.templates.len());
+    for (n, text) in r.templates.iter().enumerate() {
+        let at = format!("{here}[{n}]");
+        literal(text, &at)?;
+        if r.templates[..n].contains(text) {
+            return Err(err(ConfigErrorKind::DuplicateLiteral, at, text.clone()));
+        }
+        out.push(Template::compile(text, action).map_err(|e| template_err(&at, e))?);
+    }
+    Ok(out)
 }
 
 fn check_filters(f: &RawFilters, at: &str) -> Result<KeywordFilters, ConfigError> {
@@ -544,11 +716,11 @@ fn check_rule(
                 format!("{} is not 1 or 2", r.layer),
             )
         })?;
-    if r.phrases.is_empty() {
+    if r.phrases.is_empty() && r.templates.is_empty() {
         return Err(err(
             ConfigErrorKind::NoPhrases,
             format!("{at}.phrases"),
-            "a rule needs at least one phrase",
+            "a rule needs at least one phrase or template",
         ));
     }
     Ok(Rule {
@@ -596,12 +768,14 @@ fn check_responses(
     raw: RawResponses,
     courtesy: &[Intent],
     declared: &[Intent],
+    actions: &[ActionDef],
     find: &impl Fn(&str) -> Option<Intent>,
 ) -> Result<Responses, ConfigError> {
+    let action_of = |intent: &Intent| actions.iter().find(|a| a.intent == *intent);
     let mut lists: Vec<(ResponseKey, Vec<String>)> = Vec::with_capacity(raw.0.len());
     for (name, texts) in raw.0 {
         let at = format!("responses[{name:?}]");
-        let key = parse_key(&name, find).ok_or_else(|| {
+        let key = parse_key(&name, find, |i| action_of(i).is_some()).ok_or_else(|| {
             err(
                 ConfigErrorKind::InvalidResponseKey,
                 at.clone(),
@@ -650,6 +824,11 @@ fn check_responses(
                     "{name} is only filled in /named replies and session replies that carry a name",
                 ));
             }
+            if let Slot::Engine(intent, path) = &key.slot
+                && let Some(action) = action_of(intent)
+            {
+                check_placeholders(text, *path, action, &here)?;
+            }
         }
         lists.push((key, texts));
     }
@@ -659,7 +838,10 @@ fn check_responses(
                 .iter()
                 .map(|i| Slot::Engine(i.clone(), Path::Matched)),
         )
-        .chain(courtesy.iter().map(|i| Slot::Courtesy(i.clone())));
+        .chain(courtesy.iter().map(|i| Slot::Courtesy(i.clone())))
+        .chain(actions.iter().flat_map(|a| {
+            [Path::Missing, Path::Done, Path::Failed].map(|p| Slot::Engine(a.intent.clone(), p))
+        }));
     for slot in wanted {
         let key = ResponseKey {
             slot: slot.clone(),
@@ -674,4 +856,28 @@ fn check_responses(
         }
     }
     Ok(Responses::new(lists))
+}
+
+/// A reply of an intent with an action fills only `{name}`, the action's
+/// slots once there are values (not in `missing`), and `{result}` after the
+/// call (`done`, `failed`).
+fn check_placeholders(
+    text: &str,
+    path: Path,
+    action: &ActionDef,
+    at: &str,
+) -> Result<(), ConfigError> {
+    for key in placeholders(text) {
+        let ok = key == "name"
+            || (path != Path::Missing && action.slots.iter().any(|(n, _)| n == key))
+            || (key == "result" && matches!(path, Path::Done | Path::Failed));
+        if !ok {
+            return Err(err(
+                ConfigErrorKind::InvalidResponse,
+                at,
+                format!("{{{key}}} is not filled in {} replies", path.as_str()),
+            ));
+        }
+    }
+    Ok(())
 }

@@ -6,6 +6,7 @@
 //! all, guarded or not, so a prototype decision never changes and a guarded
 //! sentence is never retried more loosely.
 
+use crate::actions::{Action, ActionDef, ActionOutcome, Template};
 use crate::candidates::{
     Candidate, ContextEvidence, Span, candidates_from, collect_content, collect_roles,
 };
@@ -38,6 +39,8 @@ pub struct Reply {
     pub response: String,
     /// `None` for EMPTY_INPUT and for UNKNOWN without a winning rule.
     pub rule_id: Option<String>,
+    /// The function for the program to call, if any (`Decision::action`).
+    pub action: Option<Action>,
 }
 
 /// Checked rules, context patterns and replies, with each layer's literals
@@ -65,6 +68,10 @@ pub struct Engine {
     /// The session's name grammar; `None` only if its fixed patterns failed
     /// to compile, which a unit test rules out.
     names: Option<NameGrammar>,
+    /// Functions of declared intents (`actions`).
+    actions: Vec<ActionDef>,
+    /// Each rule's templates, in view form.
+    templates: Vec<Vec<Template>>,
 }
 
 fn view_form(literal: &[u32]) -> Vec<u32> {
@@ -151,6 +158,8 @@ impl Engine {
             courtesy: config.courtesy,
             declared: config.declared,
             names: NameGrammar::new().ok(),
+            actions: config.actions,
+            templates: config.templates,
         })
     }
 
@@ -169,8 +178,18 @@ impl Engine {
         &self.endings
     }
 
-    /// The decision with all of its evidence.
+    /// The decision with all of its evidence, and with layers 2–3 on, the
+    /// action to call or the value to ask for.
     pub fn decide(&self, cps: &[u32]) -> Result<Decision, InvalidInput> {
+        let d = self.decide_intent(cps)?;
+        Ok(if self.max_layer < 2 {
+            d
+        } else {
+            self.with_action(d)
+        })
+    }
+
+    fn decide_intent(&self, cps: &[u32]) -> Result<Decision, InvalidInput> {
         let normalized = normalize(cps)?;
         let state = match normalized.kind {
             TextKind::Empty => Some((DecisionState::Empty, ReasonCode::Empty)),
@@ -195,6 +214,7 @@ impl Engine {
         let layer = ClauseLayer {
             literals: &self.exact,
             endings: &[],
+            templates: &[],
         };
         let (candidates, eligible, found) =
             collect_content(&text, &self.rules, layer, &self.patterns);
@@ -209,6 +229,7 @@ impl Engine {
         let layer = ClauseLayer {
             literals: &self.loose,
             endings: &self.view_endings,
+            templates: &self.templates,
         };
         let (candidates, eligible, found) =
             collect_content(&v.text, &self.rules, layer, &self.patterns);
@@ -246,19 +267,24 @@ impl Engine {
         let decision = self.decide(cps)?;
         let intent = decision.intent();
         let path = decision.path();
-        let main = self.reply_text(intent.clone(), path);
+        let values = arg_refs(decision.action.as_ref());
+        let main = self
+            .responses
+            .pick_with(&Slot::Engine(intent.clone(), path), None, 0, &values)
+            .unwrap_or_else(|| self.reply_text(intent.clone(), path).to_owned());
         let response = match decision
             .courtesy
             .as_ref()
             .and_then(|c| Some((c, self.reply(&Slot::Courtesy(c.intent.clone()), None, 0)?)))
         {
-            Some((c, said)) => join(&said, main, c.first),
-            None => main.to_owned(),
+            Some((c, said)) => join(&said, &main, c.first),
+            None => main,
         };
         Ok(Reply {
             intent,
             response,
             rule_id: decision.rule_id().map(str::to_owned),
+            action: decision.action,
         })
     }
 
@@ -299,6 +325,84 @@ impl Engine {
         d
     }
 
+    /// A resolved intent with an action: the values from the winner's
+    /// evidence, or the first slot to ask for. Nothing for any other state,
+    /// so UNKNOWN and AMBIGUOUS never call anything.
+    fn with_action(&self, mut d: Decision) -> Decision {
+        if d.state != DecisionState::Resolved {
+            return d;
+        }
+        let Some(winner) = d.winner() else {
+            return d;
+        };
+        let Some(def) = self.actions.iter().find(|a| a.intent == winner.intent) else {
+            return d;
+        };
+        let found = winner.spans.iter().find_map(|&(start, end)| {
+            let source = d.matching_text.get(start..end)?;
+            self.rules
+                .iter()
+                .zip(&self.templates)
+                .filter(|(r, _)| r.intent == def.intent)
+                .flat_map(|(_, ts)| ts)
+                .find_map(|t| t.values(source, &self.view_endings))
+        });
+        match found {
+            Some(values) => {
+                let args = def
+                    .slots
+                    .iter()
+                    .filter_map(|(name, _)| values.iter().find(|(n, _)| n == name).cloned())
+                    .collect::<Vec<_>>();
+                match def
+                    .slots
+                    .iter()
+                    .find(|(n, _)| !args.iter().any(|(a, _)| a == n))
+                {
+                    Some((n, _)) => d.missing = Some(n.clone()),
+                    None => {
+                        d.action = Some(Action {
+                            name: def.name.clone(),
+                            args,
+                            confirm: def.confirm,
+                        })
+                    }
+                }
+            }
+            None => match def.slots.first() {
+                Some((n, _)) => d.missing = Some(n.clone()),
+                None => {
+                    d.action = Some(Action {
+                        name: def.name.clone(),
+                        args: Vec::new(),
+                        confirm: def.confirm,
+                    })
+                }
+            },
+        }
+        d
+    }
+
+    /// Tim's reply once the program has called `action` (`INTENT/done` or
+    /// `INTENT/failed`, with `{result}` and the slots filled); `None` for a
+    /// function no rules file declares.
+    pub fn action_reply(&self, action: &Action, outcome: &ActionOutcome) -> Option<String> {
+        let def = self.actions.iter().find(|a| a.name == action.name)?;
+        let (path, result) = match outcome {
+            ActionOutcome::Done(r) => (Path::Done, r),
+            ActionOutcome::Failed(r) => (Path::Failed, r),
+        };
+        let mut values = arg_refs(Some(action));
+        values.push(("result", result));
+        self.responses
+            .pick_with(&Slot::Engine(def.intent.clone(), path), None, 0, &values)
+    }
+
+    /// The functions the rules files declare.
+    pub fn actions(&self) -> &[ActionDef] {
+        &self.actions
+    }
+
     /// The intent named `name`: built-in, or declared in the rules files.
     pub fn intent(&self, name: &str) -> Option<Intent> {
         Intent::from_name(name)
@@ -319,6 +423,18 @@ impl Engine {
         self.responses.pick(slot, name, count)
     }
 
+    /// `reply` with an action's values filled.
+    pub(crate) fn reply_with(
+        &self,
+        slot: &Slot,
+        name: Option<&str>,
+        count: u32,
+        action: Option<&Action>,
+    ) -> Option<String> {
+        self.responses
+            .pick_with(slot, name, count, &arg_refs(action))
+    }
+
     /// The loader requires a reply for every intent/path a decision can
     /// produce; the fallbacks keep this panic-free regardless.
     fn reply_text(&self, intent: Intent, path: Path) -> &str {
@@ -327,6 +443,18 @@ impl Engine {
             .or_else(|| self.responses.first(Intent::Unknown, Path::NoMatch))
             .unwrap_or(LAST_RESORT_REPLY)
     }
+}
+
+/// An action's values as placeholder pairs.
+pub(crate) fn arg_refs(action: Option<&Action>) -> Vec<(&str, &str)> {
+    action
+        .map(|a| {
+            a.args
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// A courtesy reply and the main reply, in the order the user wrote them.
@@ -401,6 +529,8 @@ fn decision(
         winner: None,
         layer,
         courtesy: None,
+        action: None,
+        missing: None,
     }
 }
 

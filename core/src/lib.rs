@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod actions;
 mod candidates;
 mod config;
 mod engine;
@@ -26,6 +27,7 @@ mod unicode_tables;
 
 pub use unicode_tables::UNICODE_VERSION;
 
+pub use actions::{Action, ActionDef, ActionOutcome, MAX_TEXT_SLOT, SlotKind};
 pub use candidates::{
     Candidate, ContextEvidence, EvidenceRole, EvidenceSource, RoleEvidence, Span,
 };

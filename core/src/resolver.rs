@@ -3,6 +3,7 @@
 
 use std::cmp::Reverse;
 
+use crate::actions::Action;
 use crate::candidates::{Candidate, ContextEvidence, EvidenceSource, Span};
 use crate::rules::Intent;
 use crate::text::TextKind;
@@ -92,9 +93,25 @@ pub enum Path {
     Ambiguity,
     FormatOnly,
     Empty,
+    /// Matched an intent with an action, but a value is missing: ask for it.
+    Missing,
+    /// The replies after the program called the action: it worked, or not.
+    Done,
+    Failed,
 }
 
 impl Path {
+    pub const ALL: [Path; 8] = [
+        Self::Matched,
+        Self::NoMatch,
+        Self::Ambiguity,
+        Self::FormatOnly,
+        Self::Empty,
+        Self::Missing,
+        Self::Done,
+        Self::Failed,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Matched => "matched",
@@ -102,6 +119,9 @@ impl Path {
             Self::Ambiguity => "ambiguity",
             Self::FormatOnly => "format_only",
             Self::Empty => "empty",
+            Self::Missing => "missing",
+            Self::Done => "done",
+            Self::Failed => "failed",
         }
     }
 }
@@ -127,6 +147,12 @@ pub struct Decision {
     /// A courtesy said along with the winning topic ("สวัสดี" in
     /// "สวัสดี สบายดีไหม"); only with layers 2–3 on.
     pub courtesy: Option<Courtesy>,
+    /// The function to call and its values, when the winner's intent has an
+    /// action and every value was found (layers 2–3 only).
+    pub action: Option<Action>,
+    /// The first slot without a value, when the winner's intent has an
+    /// action: Tim asks for it (path `missing`) and calls nothing.
+    pub missing: Option<String>,
 }
 
 /// A courtesy intent beside the main topic, and whether it came first.
@@ -155,6 +181,7 @@ impl Decision {
 
     pub fn path(&self) -> Path {
         match self.state {
+            DecisionState::Resolved if self.missing.is_some() => Path::Missing,
             DecisionState::Resolved => Path::Matched,
             DecisionState::Ambiguous => Path::Ambiguity,
             DecisionState::NoMatch => Path::NoMatch,
