@@ -61,3 +61,25 @@ W=~/Timmy_test
 | `--spot-size` | 30 | จำนวนข้อที่สุ่มตรวจต่อรอบ |
 
 หลังล็อกแล้ว ถ้าต้องแก้ป้ายที่ผิด ให้แก้ใน `$W/test.jsonl` จดเหตุผลไว้ แล้วอัปเดต `data/test.sha256` ด้วย `shasum -a 256 $W/test.jsonl`
+
+## ชุดทดสอบคุยเล่น (M8)
+
+ชุดที่สองสำหรับ Intent คุยเล่น ทำแบบเดียวกับ M3 ทุกขั้น โดยใส่ `--set smalltalk` ทุกคำสั่ง ไฟล์ทั้งหมดอยู่ใน `~/Timmy_test/smalltalk/` และไม่แตะชุด M3 ทำหลังจากชุด M3 ล็อกแล้วเท่านั้น
+
+| ขั้น | ใครทำ | คำสั่ง / งาน | ผลลัพธ์ |
+| --- | --- | --- | --- |
+| 1. ตั้งกอง | Mosu | `$PY -B -I tools/build_dataset.py pool --set smalltalk --work $W` | กอง M3 ลบข้อความที่อยู่ในชุดทดสอบ M3 หรือชุดพัฒนาแล้ว (รวมข้อความเกือบซ้ำ) → `$W/smalltalk/pool.jsonl`, `filter/in/` |
+| 2. คัดข้อความ | AI session ใหม่ | ให้อ่าน `tools/prompts/filter_smalltalk.md` แล้วทำทุก chunk | `$W/smalltalk/filter/out/` |
+| 3. ตรวจการคัด | Mosu | `check --set smalltalk` | ต้องได้ `missing: 0` |
+| 4. แบ่งชุด | Mosu | `split --set smalltalk` | `$W/smalltalk/test.unlabeled.jsonl` (400), `data/dev.smalltalk.jsonl` (ยังไม่มีป้าย) |
+| 5–6. ติดป้าย 2 รอบ | AI session ใหม่ 2 อัน | `tools/prompts/label_smalltalk.md` รอบที่ 1 และ 2 | `$W/smalltalk/labels/round1.jsonl`, `round2.jsonl` |
+| 7. เทียบ 2 รอบ | Mosu | `merge --set smalltalk` | `$W/smalltalk/review/` |
+| 8. ตัดสิน | Mosu | `review --set smalltalk` | ปุ่มเหมือน M3 และมีปุ่ม 2 ตัวอักษรสำหรับคุยเล่น (ด้านล่าง) |
+| 9. ล็อก | Mosu | `lock --set smalltalk` | `$W/smalltalk/test.jsonl`, `data/test_smalltalk.sha256` |
+| 10. ป้ายชุดพัฒนา | coding agent | ติดป้าย `data/dev.smalltalk.jsonl` แล้ว `dev-merge --set smalltalk` | ต่อท้าย `data/dev.jsonl` แล้วลบไฟล์ชั่วคราว |
+| 11. ตรวจการรั่ว | Mosu | `leak-check --set smalltalk` | ต้องได้ 0 ทุกบรรทัด |
+| 12. วัดผล | Mosu | `$PY -B -I tools/evaluate --set $W/smalltalk/test.jsonl --system timmy` | ตัวเลข 3 ตัว (`evaluate` รู้จักชุดนี้จาก `data/test_smalltalk.sha256` และใช้ป้ายครบทุกตัว) |
+
+ปุ่ม Intent คุยเล่นใน `review`: `ha`=HOW_ARE_YOU `ey`=EATEN_YET `ok`=ACKNOWLEDGE `la`=LAUGH `ti`=FEEL_TIRED `sl`=FEEL_SLEEPY `bo`=FEEL_BORED `sa`=FEEL_SAD `hp`=FEEL_HAPPY `pr`=PRAISE `co`=COMPLAINT (ปุ่มตัวเดียวของ M3 ใช้ได้เหมือนเดิม)
+
+ข้อสำคัญ: ขั้น 1 เลือกเฉพาะข้อความที่ยังไม่เคยใช้ แต่กฎคุยเล่นเขียนขึ้นก่อนชุดนี้มีอยู่ จึงวัดได้ตรง ส่วนผลชุดนี้ใช้รายงาน ห้ามใช้ปรับกฎ (AGENTS.md §1)

@@ -6,7 +6,8 @@
 //! `INTENT/courtesy` for the short acknowledgement of a courtesy said along
 //! with another topic ("สวัสดีครับ" before the reply to "สบายดีไหม"). The n-th time
 //! a key is answered in a conversation uses its n-th reply in file order; past
-//! the end, the last reply repeats.
+//! the end the list starts again, and a list has no repeats, so the same reply
+//! never comes twice in a row (Mosu, 11 Dec 2569).
 
 use crate::resolver::Path;
 use crate::rules::Intent;
@@ -131,7 +132,7 @@ impl Responses {
     }
 
     /// The reply for the `count`-th earlier answer of `slot` (0 = first
-    /// time), with `{name}` filled. The `/named` list is used when `name` is
+    /// time), cycling through the list, with `{name}` filled. The `/named` list is used when `name` is
     /// given and the list exists.
     pub(crate) fn pick(&self, slot: &Slot, name: Option<&str>, count: u32) -> Option<String> {
         let list = name
@@ -139,7 +140,7 @@ impl Responses {
             .or_else(|| self.list(slot, false))?;
         let index = usize::try_from(count)
             .unwrap_or(usize::MAX)
-            .min(list.len().checked_sub(1)?);
+            .checked_rem(list.len())?;
         let reply = list.get(index)?;
         Some(match name {
             Some(name) => reply.replace("{name}", name),
@@ -238,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn replies_go_in_order_and_the_last_repeats() {
+    fn replies_go_in_order_and_start_again() {
         let slot = Slot::Engine(Intent::Thanks, Path::Matched);
         let r = Responses::new(vec![
             (
@@ -257,7 +258,8 @@ mod tests {
             ),
         ]);
         let got: Vec<_> = (0..4).map(|n| r.pick(&slot, None, n)).collect();
-        assert_eq!(got, ["a", "b", "b", "b"].map(|s| Some(s.to_owned())));
+        assert_eq!(got, ["a", "b", "a", "b"].map(|s| Some(s.to_owned())));
+        assert_eq!(r.pick(&slot, None, u32::MAX).as_deref(), Some("b"));
         assert_eq!(r.pick(&slot, Some("เมฆ"), 0).as_deref(), Some("nเมฆ"));
         assert_eq!(
             r.pick(&slot, Some("เมฆ"), u32::MAX).as_deref(),

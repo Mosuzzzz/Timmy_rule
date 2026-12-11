@@ -60,10 +60,10 @@ fn greetings_rotate_and_use_the_name_once_known() {
         c.say("ผมชื่อเมฆครับ"),
         (Status::Set, "ยินดีที่ได้รู้จักครับ คุณเมฆ".into())
     );
-    // The greeting count continues; the named list is used from now on,
-    // and its last reply repeats.
+    // The greeting count continues; the named list is used from now on, and
+    // past its end it starts again (Mosu, 11 Dec 2569; was: the last repeats).
     assert_eq!(c.reply("หวัดดี"), "ทักกันอีกแล้วนะครับคุณเมฆ");
-    assert_eq!(c.reply("สวัสดีครับ"), "ทักกันอีกแล้วนะครับคุณเมฆ");
+    assert_eq!(c.reply("สวัสดีครับ"), "สวัสดีครับคุณเมฆ");
     assert_eq!(c.reply("บาย"), "แล้วพบกันใหม่ครับคุณเมฆ");
     assert_eq!(c.reply("บาย"), "ไว้คุยกันใหม่นะครับคุณเมฆ");
     assert_eq!(c.reply("ผมชื่ออะไรนะ"), "คุณบอกให้ผมเรียกคุณว่า เมฆ ครับ");
@@ -125,10 +125,9 @@ fn unknown_and_thanks_rotate_too() {
     assert_eq!(replies[0], "ยินดีครับ");
     assert_ne!(replies[1], replies[0]);
     assert_ne!(replies[2], replies[1]);
-    assert_eq!(
-        replies[3], replies[2],
-        "past the end the last reply repeats"
-    );
+    // Mosu chose 11 Dec 2569: past the end the list starts again, so the
+    // same reply never comes twice in a row.
+    assert_eq!(replies[3], replies[0], "past the end the list starts again");
 }
 
 #[test]

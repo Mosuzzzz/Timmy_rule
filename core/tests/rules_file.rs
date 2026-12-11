@@ -542,3 +542,16 @@ fn courtesy_intents_are_checked() {
         Intent::Unknown
     );
 }
+
+#[test]
+fn a_reply_list_has_no_repeats() {
+    // Replies cycle, so a repeat in a list would be said twice in a row.
+    refused(
+        "same reply twice",
+        K::InvalidResponse,
+        "responses[\"THANKS/matched\"][1]",
+        |d| {
+            d["responses"]["THANKS/matched"] = json!(["ยินดีครับ", "ยินดีครับ"]);
+        },
+    );
+}

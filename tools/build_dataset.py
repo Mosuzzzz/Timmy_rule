@@ -14,9 +14,16 @@ goes to data/dev.jsonl. Steps (see tools/dataset.md):
     review  Mosu decides each disagreement and spot-check, one key each
             (interactive terminal only: it shows test messages)
     lock    apply Mosu's decisions -> WORK/test.jsonl, data/test.sha256
+    dev-merge  (smalltalk) append the labeled data/dev.smalltalk.jsonl to data/dev.jsonl
+
+--set smalltalk builds a second test set for the small-talk intents (M8) the
+same way, under WORK/smalltalk/: `pool` takes the M3 pool minus every message
+already in the M3 test set or data/dev.jsonl (and their near-duplicates),
+`split` writes the leftover development rows to data/dev.smalltalk.jsonl
+(unlabeled, for the coding agent), and `lock` writes data/test_smalltalk.sha256.
 
 Usage:
-    python3.14 -B -I tools/build_dataset.py COMMAND --work ~/Timmy_test [options]
+    python3.14 -B -I tools/build_dataset.py COMMAND --work ~/Timmy_test [--set smalltalk] [options]
 """
 
 import argparse
@@ -40,6 +47,14 @@ SOURCE_FILES = {
     "q.txt": "fa3d3938415e27ea5a0f0cd109be4d4e4e906a11",
 }
 INTENTS = ("GREETING", "BOT_IDENTITY", "BOT_CAPABILITIES", "THANKS", "FAREWELL", "HELP", "UNKNOWN")
+SMALL_TALK = ("HOW_ARE_YOU", "EATEN_YET", "ACKNOWLEDGE", "LAUGH", "FEEL_TIRED", "FEEL_SLEEPY",
+              "FEEL_BORED", "FEEL_SAD", "FEEL_HAPPY", "PRAISE", "COMPLAINT")
+# Per test set: its labels, its lock file, and where its development rows go.
+SETS = {
+    "m3": {"intents": INTENTS, "sha": "test.sha256", "dev": "dev.jsonl"},
+    "smalltalk": {"intents": INTENTS + SMALL_TALK, "sha": "test_smalltalk.sha256",
+                  "dev": "dev.smalltalk.jsonl"},
+}
 DEFAULT_SEED = 20261210
 CHUNK_SIZE = 500
 
@@ -103,6 +118,8 @@ def cmd_fetch(args):
 
 
 def cmd_pool(args):
+    if args.set == "smalltalk":
+        return smalltalk_pool(args)
     counts = dict.fromkeys(("lines", "invalid", "private", "not_thai", "too_long",
                             "empty", "near_duplicate", "kept"), 0)
     seen_keys = set()
@@ -148,6 +165,27 @@ def cmd_pool(args):
     print(f"chunks: {(len(pool) + CHUNK_SIZE - 1) // CHUNK_SIZE}")
 
 
+def smalltalk_pool(args):
+    """The M3 pool minus every message in the M3 test set or the dev set."""
+    pool = read_jsonl(args.work / "pool.jsonl")
+    m3_test = args.work / "test.unlabeled.jsonl"
+    if not m3_test.exists():
+        die(f"{m3_test} missing: the small-talk set is built after the M3 set")
+    used = read_jsonl(m3_test) + read_jsonl(args.data_dir / "dev.jsonl")
+    used_ids = {row["id"] for row in used}
+    used_keys = {dedup_key(row["text"]) for row in used}
+    kept = [row for row in pool if row["id"] not in used_ids and dedup_key(row["text"]) not in used_keys]
+    write_jsonl(args.base / "pool.jsonl", kept)
+    chunks = args.base / "filter" / "in"
+    for i in range(0, len(kept), CHUNK_SIZE):
+        write_jsonl(chunks / f"chunk-{i // CHUNK_SIZE + 1:03d}.jsonl", kept[i:i + CHUNK_SIZE])
+    (args.base / "filter" / "out").mkdir(parents=True, exist_ok=True)
+    print(f"m3 pool: {len(pool)}")
+    print(f"already used (m3 test, dev): {len(pool) - len(kept)}")
+    print(f"kept: {len(kept)}")
+    print(f"chunks: {(len(kept) + CHUNK_SIZE - 1) // CHUNK_SIZE}")
+
+
 def filter_decisions(work):
     """Return (pool ids, {id: related}) after checking every decision."""
     pool_ids = {row["id"] for row in read_jsonl(work / "pool.jsonl")}
@@ -165,7 +203,7 @@ def filter_decisions(work):
 
 
 def cmd_check(args):
-    pool_ids, decisions = filter_decisions(args.work)
+    pool_ids, decisions = filter_decisions(args.base)
     print(f"pool: {len(pool_ids)}")
     print(f"decided: {len(decisions)}")
     print(f"missing: {len(pool_ids - decisions.keys())}")
@@ -173,8 +211,8 @@ def cmd_check(args):
 
 
 def cmd_split(args):
-    pool = {row["id"]: row["text"] for row in read_jsonl(args.work / "pool.jsonl")}
-    pool_ids, decisions = filter_decisions(args.work)
+    pool = {row["id"]: row["text"] for row in read_jsonl(args.base / "pool.jsonl")}
+    pool_ids, decisions = filter_decisions(args.base)
     missing = pool_ids - decisions.keys()
     if missing:
         die(f"{len(missing)} pool messages have no filter decision: run check")
@@ -188,18 +226,38 @@ def cmd_split(args):
     rng.shuffle(chosen)
     test_ids, dev_ids = chosen[:args.test_size], chosen[args.test_size:]
 
-    test_path = args.work / "test.unlabeled.jsonl"
+    test_path = args.base / "test.unlabeled.jsonl"
     if test_path.exists() and not args.force:
         die(f"{test_path} exists: the split is done once (use --force only to redo before labeling)")
     if {dedup_key(pool[i]) for i in test_ids} & {dedup_key(pool[i]) for i in dev_ids}:
         die("a near-duplicate is in both sets")
     write_jsonl(test_path, [{"id": i, "text": pool[i]} for i in sorted(test_ids)])
-    dev = [{"id": i, "text": pool[i], "source": "wisesight", "intent": None, "about_name": None}
+    source = "wisesight" if args.set == "m3" else "wisesight-smalltalk"
+    dev = [{"id": i, "text": pool[i], "source": source, "intent": None, "about_name": None}
            for i in sorted(dev_ids)]
-    write_jsonl(args.data_dir / "dev.jsonl", dev)
+    dev_path = args.data_dir / SETS[args.set]["dev"]
+    write_jsonl(dev_path, dev)
     print(f"related: {len(related)}, unrelated sampled: {len(chosen) - len(related)}")
     print(f"test: {len(test_ids)} -> {test_path}")
-    print(f"dev: {len(dev_ids)} -> {args.data_dir / 'dev.jsonl'}")
+    print(f"dev: {len(dev_ids)} -> {dev_path}")
+
+
+def cmd_dev_merge(args):
+    """Append the labeled small-talk development rows to data/dev.jsonl."""
+    if args.set != "smalltalk":
+        die("dev-merge is for --set smalltalk")
+    new_path = args.data_dir / SETS["smalltalk"]["dev"]
+    new = read_jsonl(new_path)
+    for row in new:
+        if row.get("intent") not in SETS["smalltalk"]["intents"] or type(row.get("about_name")) is not bool:
+            die(f"{new_path.name}: label every row first ({row['id']} has none)")
+    dev_path = args.data_dir / "dev.jsonl"
+    dev = read_jsonl(dev_path)
+    seen = {row["id"] for row in dev}
+    added = [row for row in new if row["id"] not in seen]
+    write_jsonl(dev_path, dev + added)
+    new_path.unlink()
+    print(f"added: {len(added)} -> {dev_path}")
 
 
 def cmd_dev_extra(args):
@@ -210,6 +268,8 @@ def cmd_dev_extra(args):
     labeled UNKNOWN. Pool-level near-duplicate removal keeps them apart from
     every test message.
     """
+    if args.set != "m3":
+        die("dev-extra is for the M3 set")
     pool = {row["id"]: row["text"] for row in read_jsonl(args.work / "pool.jsonl")}
     _, decisions = filter_decisions(args.work)
     test_ids = {row["id"] for row in read_jsonl(args.work / "test.unlabeled.jsonl")}
@@ -230,9 +290,9 @@ def cmd_dev_extra(args):
 
 def cmd_leak_check(args):
     """Count dev messages and rule phrases that match a test message (counts only)."""
-    test_path = args.work / "test.jsonl"
+    test_path = args.base / "test.jsonl"
     if not test_path.exists():
-        test_path = args.work / "test.unlabeled.jsonl"
+        test_path = args.base / "test.unlabeled.jsonl"
     test_keys = {dedup_key(row["text"]) for row in read_jsonl(test_path)}
     test_texts = {row["text"] for row in read_jsonl(test_path)}
     dev = read_jsonl(args.data_dir / "dev.jsonl")
@@ -262,12 +322,12 @@ def cmd_leak_check(args):
         sys.exit(1)
 
 
-def load_round(path, test_ids):
+def load_round(path, test_ids, intents):
     rows = {}
     for row in read_jsonl(path):
-        if (set(row) != {"id", "intent", "about_name"} or row["intent"] not in INTENTS
+        if (set(row) != {"id", "intent", "about_name"} or row["intent"] not in intents
                 or type(row["about_name"]) is not bool):
-            die(f"{path.name}: each line must be {{\"id\", \"intent\" (one of {INTENTS}), \"about_name\": bool}}")
+            die(f"{path.name}: each line must be {{\"id\", \"intent\" (one of {intents}), \"about_name\": bool}}")
         if row["id"] not in test_ids or row["id"] in rows:
             die(f"{path.name}: unknown or duplicate id {row['id']}")
         rows[row["id"]] = (row["intent"], row["about_name"])
@@ -304,11 +364,12 @@ def earlier_decisions(work):
 
 
 def cmd_merge(args):
-    test = {row["id"]: row["text"] for row in read_jsonl(args.work / "test.unlabeled.jsonl")}
-    labels = args.work / "labels"
-    r1 = load_round(labels / "round1.jsonl", test.keys())
-    r2 = load_round(labels / "round2.jsonl", test.keys())
-    review = args.work / "review"
+    test = {row["id"]: row["text"] for row in read_jsonl(args.base / "test.unlabeled.jsonl")}
+    labels = args.base / "labels"
+    intents = SETS[args.set]["intents"]
+    r1 = load_round(labels / "round1.jsonl", test.keys(), intents)
+    r2 = load_round(labels / "round2.jsonl", test.keys(), intents)
+    review = args.base / "review"
     disagree_path, spot_path = review / "disagreements.jsonl", review / "spotcheck.jsonl"
     meta_path = review / "meta.json"
     agreed = sorted(i for i in test if r1[i] == r2[i])
@@ -317,7 +378,7 @@ def cmd_merge(args):
     if review.exists():
         meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
         if meta.get("rounds") != fingerprint:
-            archive_root = args.work / "review-archive"
+            archive_root = args.base / "review-archive"
             archive_root.mkdir(exist_ok=True)
             target = archive_root / f"{len(list(archive_root.iterdir())) + 1:03d}"
             review.rename(target)
@@ -326,7 +387,7 @@ def cmd_merge(args):
     meta_path.write_text(json.dumps({"rounds": fingerprint}) + "\n", encoding="utf-8")
 
     if not disagree_path.exists():
-        earlier = earlier_decisions(args.work)
+        earlier = earlier_decisions(args.base)
         rows = []
         for i in sorted(test):
             if r1[i] == r2[i]:
@@ -355,16 +416,22 @@ def cmd_merge(args):
     print(f"spot-check rows: {len(spot)} -> {spot_path}")
 
 
-def checked_label(value, where):
-    if (type(value) is not dict or value.get("intent") not in INTENTS
+def checked_label(value, where, intents):
+    if (type(value) is not dict or value.get("intent") not in intents
             or type(value.get("about_name")) is not bool):
-        die(f"{where}: needs {{\"intent\": one of {INTENTS}, \"about_name\": true|false}}")
+        die(f"{where}: needs {{\"intent\": one of {intents}, \"about_name\": true|false}}")
     return value["intent"], value["about_name"]
 
 
 KEYS = {"g": "GREETING", "i": "BOT_IDENTITY", "c": "BOT_CAPABILITIES", "t": "THANKS",
         "f": "FAREWELL", "h": "HELP", "u": "UNKNOWN"}
 KEY_HELP = "  g=GREETING  i=BOT_IDENTITY  c=BOT_CAPABILITIES  t=THANKS  f=FAREWELL  h=HELP  u=UNKNOWN"
+# Two letters for the small-talk set, so the M3 keys keep their meaning.
+SMALL_TALK_KEYS = {"ha": "HOW_ARE_YOU", "ey": "EATEN_YET", "ok": "ACKNOWLEDGE", "la": "LAUGH",
+                   "ti": "FEEL_TIRED", "sl": "FEEL_SLEEPY", "bo": "FEEL_BORED", "sa": "FEEL_SAD",
+                   "hp": "FEEL_HAPPY", "pr": "PRAISE", "co": "COMPLAINT"}
+SMALL_TALK_HELP = ("  ha=HOW_ARE_YOU  ey=EATEN_YET  ok=ACKNOWLEDGE  la=LAUGH  pr=PRAISE  co=COMPLAINT\n"
+                   "  ti=FEEL_TIRED  sl=FEEL_SLEEPY  bo=FEEL_BORED  sa=FEEL_SAD  hp=FEEL_HAPPY")
 
 
 def show_label(label):
@@ -393,23 +460,27 @@ def ask_about_name(default):
     return default if answer == "" else answer == "y"
 
 
-def ask_label(default_about_name, ask_name):
+def ask_label(default_about_name, ask_name, small_talk=False):
     """Pick an intent by letter; ask about_name only when it is in doubt."""
+    keys = {**KEYS, **SMALL_TALK_KEYS} if small_talk else KEYS
     print(KEY_HELP)
-    key = ask("  intent ที่ถูก: ", set(KEYS))
+    if small_talk:
+        print(SMALL_TALK_HELP)
+    key = ask("  intent ที่ถูก: ", set(keys))
     if key == "q":
         return None
     about_name = ask_about_name(default_about_name) if ask_name else default_about_name
     if about_name is None:
         return None
-    return {"intent": KEYS[key], "about_name": about_name}
+    return {"intent": keys[key], "about_name": about_name}
 
 
 def cmd_review(args):
     """Walk Mosu through every open decision, one key per message."""
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         die("review shows test messages: run it yourself in an interactive terminal")
-    review = args.work / "review"
+    review = args.base / "review"
+    small_talk = args.set == "smalltalk"
     disagree_path, spot_path = review / "disagreements.jsonl", review / "spotcheck.jsonl"
     disagree, spot = read_jsonl(disagree_path), read_jsonl(spot_path)
 
@@ -434,7 +505,7 @@ def cmd_review(args):
         elif key in ("1", "2"):
             decision = dict(r1 if key == "1" else r2)
         else:
-            decision = ask_label(r1["about_name"], r1["about_name"] != r2["about_name"])
+            decision = ask_label(r1["about_name"], r1["about_name"] != r2["about_name"], small_talk)
             if decision is None:
                 break
         row["decision"] = decision
@@ -452,7 +523,7 @@ def cmd_review(args):
             if key == "":
                 row["ok"], row["correction"] = True, None
             else:
-                correction = ask_label(row["label"]["about_name"], True)
+                correction = ask_label(row["label"]["about_name"], True, small_talk)
                 if correction is None:
                     break
                 row["ok"], row["correction"] = False, correction
@@ -466,11 +537,12 @@ def cmd_review(args):
 
 
 def cmd_lock(args):
-    test = {row["id"]: row["text"] for row in read_jsonl(args.work / "test.unlabeled.jsonl")}
-    labels = args.work / "labels"
-    final = load_round(labels / "round1.jsonl", test.keys())
-    r2 = load_round(labels / "round2.jsonl", test.keys())
-    review = args.work / "review"
+    test = {row["id"]: row["text"] for row in read_jsonl(args.base / "test.unlabeled.jsonl")}
+    labels = args.base / "labels"
+    intents = SETS[args.set]["intents"]
+    final = load_round(labels / "round1.jsonl", test.keys(), intents)
+    r2 = load_round(labels / "round2.jsonl", test.keys(), intents)
+    review = args.base / "review"
     meta_path = review / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
     if meta.get("rounds") != rounds_fingerprint(labels):
@@ -480,7 +552,7 @@ def cmd_lock(args):
         die("disagreements.jsonl does not match the current rounds: run merge")
     agreed_labels = {i: final[i] for i in test if final[i] == r2[i]}
     for row in disagreements:
-        final[row["id"]] = checked_label(row["decision"], f"disagreement {row['id']}")
+        final[row["id"]] = checked_label(row["decision"], f"disagreement {row['id']}", intents)
     spot = read_jsonl(review / "spotcheck.jsonl")
     for row in spot:
         label = (row["label"]["intent"], row["label"]["about_name"])
@@ -493,26 +565,30 @@ def cmd_lock(args):
         if type(row["ok"]) is not bool:
             die(f"spot-check {row['id']}: set \"ok\" to true or false")
         if not row["ok"]:
-            final[row["id"]] = checked_label(row["correction"], f"spot-check {row['id']}")
+            final[row["id"]] = checked_label(row["correction"], f"spot-check {row['id']}", intents)
         errors_by_batch[row["batch"]] = errors_by_batch.get(row["batch"], 0) + (not row["ok"])
     last = max(errors_by_batch)
     checked_all = set(agreed_labels) <= {row["id"] for row in spot}
     if errors_by_batch[last] and not checked_all:
         die(f"spot-check batch {last} found {errors_by_batch[last]} wrong labels: run merge --more")
 
-    out = args.work / "test.jsonl"
+    out = args.base / "test.jsonl"
     write_jsonl(out, [{"id": i, "text": test[i], "intent": final[i][0], "about_name": final[i][1]}
                       for i in sorted(test)])
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
-    (args.data_dir / "test.sha256").write_text(f"{digest}  test.jsonl\n", encoding="utf-8")
+    sha = args.data_dir / SETS[args.set]["sha"]
+    sha.write_text(f"{digest}  test.jsonl\n", encoding="utf-8")
     print(f"test: {len(test)} -> {out}")
-    print(f"sha256: {digest} -> {args.data_dir / 'test.sha256'}")
+    print(f"sha256: {digest} -> {sha}")
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("fetch", "pool", "check", "split", "dev-extra", "leak-check", "merge", "review", "lock"))
+    parser.add_argument("command", choices=("fetch", "pool", "check", "split", "dev-extra", "leak-check",
+                                            "merge", "review", "lock", "dev-merge"))
     parser.add_argument("--work", type=Path, required=True, help="folder outside the repo, e.g. ~/Timmy_test")
+    parser.add_argument("--set", choices=tuple(SETS), default="m3",
+                        help="which test set: m3 (default) or smalltalk (M8, under WORK/smalltalk/)")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--max-length", type=int, default=200, help="pool: longest message in code points")
     parser.add_argument("--test-size", type=int, default=400)
@@ -529,6 +605,9 @@ def main(argv):
     args.work = args.work.expanduser().resolve()
     if args.work == REPO or REPO in args.work.parents:
         die("--work must be outside the repo")
+    args.base = args.work if args.set == "m3" else args.work / "smalltalk"
+    if args.set != "m3" and args.command == "fetch":
+        die("fetch is shared: run it without --set")
     if sys.version_info[:2] != (3, 14) or unicodedata.unidata_version != "16.0.0":
         die("run with Python 3.14 (Unicode 16.0.0): .tools/python/.../python3.14")
     if not 0 <= args.unrelated_ratio < 1:

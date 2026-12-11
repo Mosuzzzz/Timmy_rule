@@ -635,6 +635,14 @@ fn check_responses(
             if strip(&cps).is_empty() {
                 return Err(err(ConfigErrorKind::InvalidResponse, here, "blank reply"));
             }
+            if texts[..n].contains(text) {
+                // Replies cycle: a repeat would be said twice in a row.
+                return Err(err(
+                    ConfigErrorKind::InvalidResponse,
+                    here,
+                    "the same reply twice in one list",
+                ));
+            }
             if !key.named && !key.slot.always_named() && text.contains("{name}") {
                 return Err(err(
                     ConfigErrorKind::NameOutsideNamed,

@@ -6,12 +6,14 @@ Usage (Mosu runs or approves every run on the test set):
         --prototype .tools/thai-anti-scam-ai
     python3.14 -B -I tools/evaluate --set ~/Timmy_test/test.jsonl --system timmy
 
-A file named test.jsonl must match data/test.sha256 or nothing is scored.
+A file named test.jsonl must match data/test.sha256 (the M3 set) or
+data/test_smalltalk.sha256 (the M8 small-talk set) or nothing is scored.
 Labels are GREETING, BOT_IDENTITY, BOT_CAPABILITIES, THANKS, FAREWELL, HELP,
 the small-talk intents (HOW_ARE_YOU ... COMPLAINT) or UNKNOWN; a prediction of
 EMPTY_INPUT, or input the system rejects, counts as UNKNOWN. The M3 test set
 was labeled before small talk existed, so on test.jsonl only the first six
-intents are labels and a small-talk prediction counts as UNKNOWN. Definitions (docs/SPEC.md "ข้อมูลและการวัดผล"):
+intents are labels and a small-talk prediction counts as UNKNOWN; the
+small-talk set uses every label. Definitions (docs/SPEC.md "ข้อมูลและการวัดผล"):
 
     correct    = labeled not UNKNOWN and predicted == label / labeled not UNKNOWN
     wrong      = predicted not UNKNOWN and predicted != label / all
@@ -75,15 +77,15 @@ def main(argv):
     args = parser.parse_args(argv[1:])
     path = args.path.expanduser().resolve()
 
+    old_set = False
     if path.name == "test.jsonl":
-        lock = REPO / "data" / "test.sha256"
-        if not lock.exists():
-            die("data/test.sha256 is missing: the test set is not locked yet")
-        expected = lock.read_text(encoding="utf-8").split()[0]
-        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            die("test.jsonl does not match data/test.sha256")
-
-    old_set = path.name == "test.jsonl"
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        locks = {name: (REPO / "data" / name) for name in ("test.sha256", "test_smalltalk.sha256")}
+        matched = [name for name, lock in locks.items()
+                   if lock.exists() and lock.read_text(encoding="utf-8").split()[0] == digest]
+        if not matched:
+            die("test.jsonl does not match data/test.sha256 or data/test_smalltalk.sha256")
+        old_set = matched[0] == "test.sha256"
     labels = OLD_LABELS if old_set else OLD_LABELS + SMALL_TALK
     rows = []
     with open(path, encoding="utf-8") as f:
