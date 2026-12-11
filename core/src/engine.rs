@@ -13,8 +13,9 @@ use crate::config::{ConfigError, load};
 use crate::guards::ContextPattern;
 use crate::keywords::{KeywordFilters, keyword_matches};
 use crate::matching::ClauseLayer;
+use crate::names::NameGrammar;
 use crate::resolver::{Decision, DecisionState, Path, ReasonCode, content_state, select};
-use crate::response::Responses;
+use crate::response::{Responses, Slot};
 use crate::rules::{Intent, Literals, Rule};
 use crate::text::{InvalidInput, TextKind, code_points, normalize};
 use crate::view::{View, view, without_endings};
@@ -54,6 +55,9 @@ pub struct Engine {
     /// Layer 3: keywords and filters in view form.
     view_keywords: Vec<Vec<Vec<u32>>>,
     view_filters: KeywordFilters,
+    /// The session's name grammar; `None` only if its fixed patterns failed
+    /// to compile, which a unit test rules out.
+    names: Option<NameGrammar>,
 }
 
 fn view_form(literal: &[u32]) -> Vec<u32> {
@@ -122,6 +126,7 @@ impl Engine {
             view_endings,
             view_keywords,
             view_filters,
+            names: NameGrammar::new().ok(),
         })
     }
 
@@ -231,6 +236,15 @@ impl Engine {
     /// `process` for a Rust string.
     pub fn process_str(&self, text: &str) -> Result<Reply, InvalidInput> {
         self.process(&code_points(text))
+    }
+
+    pub(crate) fn names(&self) -> Option<&NameGrammar> {
+        self.names.as_ref()
+    }
+
+    /// The reply for the `count`-th earlier answer of `slot`, `{name}` filled.
+    pub(crate) fn reply(&self, slot: Slot, name: Option<&str>, count: u32) -> Option<String> {
+        self.responses.pick(slot, name, count)
     }
 
     /// The loader requires a reply for every intent/path a decision can

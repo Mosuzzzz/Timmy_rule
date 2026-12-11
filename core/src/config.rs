@@ -9,7 +9,7 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 
 use crate::guards::{ContextPattern, Scope, compile};
 use crate::keywords::KeywordFilters;
-use crate::response::{REQUIRED, ResponseKey, Responses, parse_key};
+use crate::response::{ResponseKey, Responses, Slot, parse_key};
 use crate::rules::{Intent, Rule};
 use crate::text::{TextKind, code_points, normalize, strip, validate};
 
@@ -404,7 +404,7 @@ fn check_responses(raw: RawResponses) -> Result<Responses, ConfigError> {
             err(
                 ConfigErrorKind::InvalidResponseKey,
                 at.clone(),
-                "expected INTENT/path or INTENT/path/named for a path the intent can take",
+                "expected INTENT/path or INTENT/path/named for a path the intent can take, or SESSION/<status>",
             )
         })?;
         if lists.iter().any(|(k, _)| *k == key) {
@@ -425,27 +425,23 @@ fn check_responses(raw: RawResponses) -> Result<Responses, ConfigError> {
             if strip(&cps).is_empty() {
                 return Err(err(ConfigErrorKind::InvalidResponse, here, "blank reply"));
             }
-            if !key.named && text.contains("{name}") {
+            if !key.named && !key.slot.always_named() && text.contains("{name}") {
                 return Err(err(
                     ConfigErrorKind::NameOutsideNamed,
                     here,
-                    "{name} is only filled in /named replies",
+                    "{name} is only filled in /named replies and session replies that carry a name",
                 ));
             }
         }
         lists.push((key, texts));
     }
-    for (intent, path) in REQUIRED {
-        let key = ResponseKey {
-            intent,
-            path,
-            named: false,
-        };
+    for slot in Slot::required() {
+        let key = ResponseKey { slot, named: false };
         if !lists.iter().any(|(k, _)| *k == key) {
             return Err(err(
                 ConfigErrorKind::MissingResponse,
                 "responses",
-                format!("{}/{}", intent.as_str(), path.as_str()),
+                slot.key(),
             ));
         }
     }

@@ -1,7 +1,10 @@
 //! Tim's replies, loaded from `rules/th.json` (`responses`).
 //!
-//! Each intent/path has one or more replies; `/named` lists hold the replies
-//! that use `{name}` (M6). Until M6 the engine uses the first plain reply.
+//! Keys are `INTENT/path` for engine decisions, with an optional
+//! `INTENT/path/named` list used once the session knows the user's name, and
+//! `SESSION/<status>` for the session's own replies about names. The n-th time
+//! a key is answered in a conversation uses its n-th reply in file order; past
+//! the end, the last reply repeats.
 
 use crate::resolver::Path;
 use crate::rules::Intent;
@@ -22,12 +25,68 @@ pub(crate) const REQUIRED: [(Intent, Path); 11] = [
     (Intent::EmptyInput, Path::Empty),
 ];
 
+/// The session's reply slots (`SESSION/<slot>`), all required, and whether
+/// the slot always has a name to fill `{name}` with.
+pub(crate) const SESSION_SLOTS: [(&str, bool); 15] = [
+    ("SET", true),
+    ("REPEATED", false),
+    ("CONFLICT", false),
+    ("CORRECTED", true),
+    ("UNKNOWN_NAME", false),
+    ("RECALLED", true),
+    ("CONFIRMED_MATCH", true),
+    ("CONFIRMED_MISMATCH", true),
+    ("CLARIFY", false),
+    ("WITHDRAWAL_UNSUPPORTED", false),
+    ("AFFIRMATION_CLARIFICATION", false),
+    ("THIRD_PARTY_ACKNOWLEDGED", true),
+    ("INVALID_NAME/EMPTY_NAME", false),
+    ("INVALID_NAME/NAME_TOO_LONG", false),
+    ("INVALID_NAME/INVALID_NAME_VALUE", false),
+];
+
+pub(crate) const SESSION_PREFIX: &str = "SESSION/";
+
+/// What a reply list answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Slot {
+    Engine(Intent, Path),
+    /// An entry of `SESSION_SLOTS`.
+    Session(&'static str),
+}
+
+impl Slot {
+    /// The key without `/named`; the session counts replies under it.
+    pub(crate) fn key(self) -> String {
+        match self {
+            Slot::Engine(intent, path) => format!("{}/{}", intent.as_str(), path.as_str()),
+            Slot::Session(name) => format!("{SESSION_PREFIX}{name}"),
+        }
+    }
+
+    /// Whether `{name}` may appear in the plain list.
+    pub(crate) fn always_named(self) -> bool {
+        match self {
+            Slot::Engine(..) => false,
+            Slot::Session(name) => SESSION_SLOTS.iter().any(|&(n, named)| n == name && named),
+        }
+    }
+
+    /// Every slot that needs a reply list.
+    pub(crate) fn required() -> impl Iterator<Item = Slot> {
+        REQUIRED
+            .iter()
+            .map(|&(i, p)| Slot::Engine(i, p))
+            .chain(SESSION_SLOTS.iter().map(|&(n, _)| Slot::Session(n)))
+    }
+}
+
 /// Where a reply list is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ResponseKey {
-    pub(crate) intent: Intent,
-    pub(crate) path: Path,
-    /// A `/named` list: replies that contain `{name}`.
+    pub(crate) slot: Slot,
+    /// A `/named` list: replies that contain `{name}`, used once the name is
+    /// known.
     pub(crate) named: bool,
 }
 
@@ -41,7 +100,8 @@ impl Responses {
         Responses { lists }
     }
 
-    pub(crate) fn list(&self, key: ResponseKey) -> Option<&[String]> {
+    fn list(&self, slot: Slot, named: bool) -> Option<&[String]> {
+        let key = ResponseKey { slot, named };
         self.lists
             .iter()
             .find(|(k, _)| *k == key)
@@ -50,18 +110,39 @@ impl Responses {
 
     /// The first plain reply for an intent/path.
     pub(crate) fn first(&self, intent: Intent, path: Path) -> Option<&str> {
-        let key = ResponseKey {
-            intent,
-            path,
-            named: false,
-        };
-        self.list(key)?.first().map(String::as_str)
+        self.list(Slot::Engine(intent, path), false)?
+            .first()
+            .map(String::as_str)
+    }
+
+    /// The reply for the `count`-th earlier answer of `slot` (0 = first
+    /// time), with `{name}` filled. The `/named` list is used when `name` is
+    /// given and the list exists.
+    pub(crate) fn pick(&self, slot: Slot, name: Option<&str>, count: u32) -> Option<String> {
+        let list = name
+            .and_then(|_| self.list(slot, true))
+            .or_else(|| self.list(slot, false))?;
+        let index = usize::try_from(count)
+            .unwrap_or(usize::MAX)
+            .min(list.len().checked_sub(1)?);
+        let reply = list.get(index)?;
+        Some(match name {
+            Some(name) => reply.replace("{name}", name),
+            None => reply.clone(),
+        })
     }
 }
 
-/// Parse a `responses` key: `INTENT/path` or `INTENT/path/named`, where the
-/// intent/path pair is one a decision can produce.
+/// Parse a `responses` key: `INTENT/path` or `INTENT/path/named` for a pair a
+/// decision can produce, or `SESSION/<slot>`.
 pub(crate) fn parse_key(key: &str) -> Option<ResponseKey> {
+    if let Some(name) = key.strip_prefix(SESSION_PREFIX) {
+        let &(slot, _) = SESSION_SLOTS.iter().find(|&&(n, _)| n == name)?;
+        return Some(ResponseKey {
+            slot: Slot::Session(slot),
+            named: false,
+        });
+    }
     let mut parts = key.split('/');
     let intent = Intent::from_name(parts.next()?)?;
     let path_name = parts.next()?;
@@ -78,8 +159,7 @@ pub(crate) fn parse_key(key: &str) -> Option<ResponseKey> {
         return None;
     }
     Some(ResponseKey {
-        intent,
-        path,
+        slot: Slot::Engine(intent, path),
         named,
     })
 }
@@ -93,13 +173,18 @@ mod tests {
         for (intent, path) in REQUIRED {
             let key = format!("{}/{}", intent.as_str(), path.as_str());
             let parsed = parse_key(&key).expect("required key parses");
-            assert_eq!(
-                (parsed.intent, parsed.path, parsed.named),
-                (intent, path, false)
-            );
+            assert_eq!(parsed.slot, Slot::Engine(intent, path));
+            assert!(!parsed.named);
+            assert_eq!(parsed.slot.key(), key);
             assert!(parse_key(&format!("{key}/named")).is_some_and(|k| k.named));
             assert!(parse_key(&format!("{key}/other")).is_none());
             assert!(parse_key(&format!("{key}/named/x")).is_none());
+        }
+        for (name, _) in SESSION_SLOTS {
+            let key = format!("SESSION/{name}");
+            let parsed = parse_key(&key).expect("session key parses");
+            assert_eq!(parsed.slot.key(), key);
+            assert!(parse_key(&format!("{key}/named")).is_none());
         }
         for bad in [
             "",
@@ -110,8 +195,30 @@ mod tests {
             "EMPTY_INPUT/matched",
             "HELLO/matched",
             "UNKNOWN/empty",
+            "SESSION/",
+            "SESSION/DELEGATED",
+            "SESSION/INVALID_NAME",
+            "SESSION/set",
         ] {
             assert!(parse_key(bad).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn replies_go_in_order_and_the_last_repeats() {
+        let slot = Slot::Engine(Intent::Thanks, Path::Matched);
+        let r = Responses::new(vec![
+            (
+                ResponseKey { slot, named: false },
+                vec!["a".into(), "b".into()],
+            ),
+            (ResponseKey { slot, named: true }, vec!["n{name}".into()]),
+        ]);
+        let got: Vec<_> = (0..4).map(|n| r.pick(slot, None, n)).collect();
+        assert_eq!(got, ["a", "b", "b", "b"].map(|s| Some(s.to_owned())));
+        assert_eq!(r.pick(slot, Some("เมฆ"), 0).as_deref(), Some("nเมฆ"));
+        assert_eq!(r.pick(slot, Some("เมฆ"), u32::MAX).as_deref(), Some("nเมฆ"));
+        let other = Slot::Engine(Intent::Help, Path::Matched);
+        assert_eq!(r.pick(other, None, 0), None);
     }
 }

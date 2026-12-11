@@ -12,6 +12,11 @@ Sections:
                 rule_id, path, response) for inputs from datasets/, every rule
                 phrase, whitespace variants, clause pairs, context patterns and
                 malformed text.
+    session  -> OUTPUT_DIR/session.json: the prototype's session transition
+                (status, every evidence field, next state, and the delegated
+                decision) for name sentences from the prototype's tests and a
+                generated grid, each from an empty, a Thai-named and a
+                Latin-named state, plus multi-turn scripts with resets.
 
 Do not edit the output by hand: rerun this script.
 """
@@ -302,7 +307,128 @@ def dump(meta, sections, ensure_ascii=True):
     return "\n".join(out) + "\n"
 
 
-SECTIONS = ("unicode", "engine")
+SESSION_ID = "S"
+SPEAKERS = ("ผม", "ฉัน", "ดิฉัน")
+NAMES = ("เมฆ", "ฟ้า", "Anna", "Anna-Marie", "O'Neil", "เมฆ ฟ้า", "เมฆ  ฟ้า", "", "a1", "ก์", "เก",
+         "เ", "แม่น้ำ", "สมชาย ใจดี", "x" * 64, "x" * 65, "ก" * 64, "เมฆฟ้า", "1", "e\u0301")
+TAILS = ("", "ครับ", " ครับ", "ค่ะ", " ค่ะ", "คับ", "ค้าบบ", "จ้า", "ฮะ", "นะ", "คะ", "เอง", "แหละ",
+         "ไหม", "เหรอ", "ใช่ไหม", " ใช่ไหมครับ?", "ใช่ไหมนะ", "?", "เนอะ", " หรือฟ้า", "แต่")
+OPENERS = ("{s}ชื่อ", "{s} ชื่อ ", "{s}ชื่อ ", "{s} ชื่อ", "เพื่อน{s}ชื่อ", "เพื่อน {s}ชื่อ",
+           "เมื่อกี้บอกชื่อผิด จริง ๆ {s}ชื่อ", "เมื่อกี้ผมบอกชื่อผิดครับ จริง ๆ {s}ชื่อ",
+           "เมื่อกี้ฉันบอกชื่อผิดค่ะ จริง ๆ {s}ชื่อ")
+FIXED_SESSION_INPUTS = (
+    "ใช่", "ใช่ครับ", "ใช่ ค่ะ", "ใช่ไหม", "ลืมชื่อผมได้ไหม", "ลืมชื่อฉันได้ไหมคะ?", "ลืมชื่อดิฉันได้ไหม นะ",
+    "ผมชื่ออะไร", "ผมชื่ออะไรนะ", "แล้วผมชื่ออะไรครับ", "แล้ว ฉันชื่ออะไร ค่ะ?", "ดิฉันชื่ออะไรคะ",
+    'ผมชื่อ"เมฆ"', 'ผมชื่อ"เมฆ"ครับ', 'ผมชื่อ"เมฆ" ค่ะ', 'ผมชื่อ"เมฆ"ใช่ไหม', 'ผมชื่อ"เมฆ', 'ผมชื่อเมฆ"',
+    'ผมชื่อ"เมฆ ฟ้า"', 'ผมชื่อ""', 'ผมชื่อ"เมฆ"นะ', 'เพื่อนผมชื่อ"ฝน"', "วันนี้ไปกินข้าว", "สวัสดีครับ",
+    "คุณชื่ออะไร", "", " ", "\u200b", "ผมชื่อเมฆ\x00", "\u202eผมชื่อเมฆ", "ผมชื่อเมฆ\ud800",
+)
+SCRIPTS = (
+    ("ผมชื่อเมฆ", "ผมชื่ออะไร", "ผมชื่อฟ้า", "เมื่อกี้บอกชื่อผิด จริง ๆ ผมชื่อฟ้า", "ผมชื่อฟ้าใช่ไหม",
+     "ผมชื่อเมฆใช่ไหม", "ลืมชื่อผมได้ไหม", "<reset>", "ผมชื่ออะไร", "ฉันชื่อ Anna ค่ะ", "สวัสดีครับ"),
+    ("สวัสดีครับ", "ผมชื่อเมฆครับ", "ผมชื่อเมฆครับ", "ใช่", "เพื่อนผมชื่อฝน", "ผมชื่ออะไรนะ", "<reset>",
+     "<reset>", "ผมชื่อ\"ฟ้า\"", "ขอบคุณครับ"),
+)
+
+
+SESSION_FIELDS = ("status", "interpretation", "owner", "rule_id", "reason", "name_span",
+                  "cue_span", "prior", "outcome", "next", "delegated")
+
+
+def session_record(result, text, state):
+    """`r`: the fields of SESSION_FIELDS in order. `next` is "same" when the
+    next state equals the given state, else [generation, revision, name fact
+    or null]; `delegated` is [intent, rule_id] or null."""
+    from thai_ai.result import Result
+
+    e = result.result.evidence
+    st = result.next_state
+    fact = st.name_fact
+    response = result.result.response
+    return {"r": [
+        result.result.status.value, e.interpretation.value, e.owner.value, e.rule_id, e.reason.value,
+        None if e.name_span is None else span(e.name_span),
+        None if e.cue_span is None else span(e.cue_span),
+        e.prior_fact_turn_id, e.outcome.value,
+        "same" if st == state else
+        [st.version.generation, st.version.revision,
+         None if fact is None else [fact.value, fact.provenance.turn_id,
+                                    span(fact.provenance.span), fact.provenance.rule_id]],
+        [response.intent, response.rule_id] if type(response) is Result else None,
+    ]}
+
+
+def run_session_turn(api, text, state, turn_id):
+    try:
+        result = api.transition(text, state, session_id=SESSION_ID, turn_id=turn_id)
+    except ValueError as e:
+        return {"error": type(e).__name__}, state
+    return session_record(result, text, state), result.next_state
+
+
+def test_strings(prototype_dir):
+    """Every string constant with Thai or a quote in the prototype's session tests."""
+    import ast
+
+    out = []
+    for rel in ("tests/test_session_name.py", "tests/test_session_foundation.py",
+                "tests/test_terminal_session_integration.py", "tests/runtime_fixtures.py"):
+        with open(f"{prototype_dir}/{rel}", encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and type(node.value) is str and len(node.value) <= 200:
+                if any(0x0E00 <= ord(c) <= 0x0E7F for c in node.value) or '"' in node.value:
+                    out.append(node.value)
+    return out
+
+
+def session_section(prototype_dir):
+    from thai_ai import session as api
+
+    inputs = list(FIXED_SESSION_INPUTS) + test_strings(prototype_dir)
+    # Every name with every tail after the plain opener; a cross-section of
+    # names and tails after every other opener and speaker.
+    for name in NAMES:
+        for tail in TAILS:
+            inputs.append("ผมชื่อ" + name + tail)
+    for opener in OPENERS:
+        for speaker in SPEAKERS:
+            for name in NAMES[::3]:
+                for tail in TAILS[::2]:
+                    inputs.append(opener.format(s=speaker) + name + tail)
+    empty = api.new_session(session_id=SESSION_ID)
+    contexts = {"empty": empty}
+    for label, intro in (("thai", "ผมชื่อเมฆ"), ("latin", "ฉันชื่อ Anna")):
+        seeded = api.transition(intro, empty, session_id=SESSION_ID, turn_id="t0").next_state
+        assert seeded.name_fact is not None
+        contexts[label] = seeded
+
+    seen = set()
+    cases = []
+    for text in inputs:
+        if text in seen:
+            continue
+        seen.add(text)
+        for label, state in contexts.items():
+            record, _ = run_session_turn(api, text, state, "t1")
+            cases.append({"c": label, **encode_input(text), **record})
+
+    scripts = []
+    for script in SCRIPTS:
+        state = empty
+        turns = []
+        for n, text in enumerate(script, 1):
+            if text == "<reset>":
+                state = api.reset_session(state, session_id=SESSION_ID)
+                turns.append({"reset": [state.version.generation, state.version.revision]})
+                continue
+            record, state = run_session_turn(api, text, state, f"t{n}")
+            turns.append({**encode_input(text), "turn_id": f"t{n}", **record})
+        scripts.append(turns)
+    return {"fields": [list(SESSION_FIELDS)], "cases": cases, "scripts": scripts}
+
+
+SECTIONS = ("unicode", "engine", "session")
 
 
 def main(argv):
@@ -329,8 +455,10 @@ def main(argv):
         }
         if name == "unicode":
             sections, ensure_ascii = unicode_section(), True
-        else:
+        elif name == "engine":
             sections, ensure_ascii = engine_section(prototype_dir), False
+        else:
+            sections, ensure_ascii = session_section(prototype_dir), False
         path = f"{output_dir}/{name}.json"
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(dump(meta, sections, ensure_ascii))

@@ -395,3 +395,33 @@ fn layers_and_keyword_filters_are_checked() {
         .remove("keyword_filters");
     Engine::from_json(&doc.to_string()).expect("loads without filters");
 }
+
+#[test]
+fn session_replies_are_checked() {
+    // M6: every session status needs replies; {name} only where the status
+    // always has a name; no /named lists for the session.
+    for key in [
+        "SESSION/SET",
+        "SESSION/CLARIFY",
+        "SESSION/INVALID_NAME/EMPTY_NAME",
+    ] {
+        refused(key, K::MissingResponse, "responses", |d| {
+            d["responses"].as_object_mut().expect("object").remove(key);
+        });
+    }
+    for bad in [
+        "SESSION/DELEGATED",
+        "SESSION/SET/named",
+        "SESSION/INVALID_NAME",
+    ] {
+        refused(bad, K::InvalidResponseKey, "responses", |d| {
+            d["responses"][bad] = json!(["ครับ"]);
+        });
+    }
+    refused("name in REPEATED", K::NameOutsideNamed, "responses", |d| {
+        d["responses"]["SESSION/REPEATED"] = json!(["ผมจำชื่อ{name}อยู่แล้วครับ"]);
+    });
+    let mut doc = builtin();
+    doc["responses"]["SESSION/RECALLED"] = json!(["คุณชื่อ{name}ครับ"]);
+    Engine::from_json(&doc.to_string()).expect("name in RECALLED loads");
+}

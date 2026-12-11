@@ -12,9 +12,11 @@ mod engine;
 mod guards;
 mod keywords;
 mod matching;
+mod names;
 mod resolver;
 mod response;
 mod rules;
+mod session;
 mod text;
 mod unicode;
 mod view;
@@ -30,8 +32,14 @@ pub use candidates::{
 pub use config::{ConfigError, ConfigErrorKind, RULES_FORMAT};
 pub use engine::{BUILTIN_RULES_JSON, Engine, MAX_LAYER, Reply};
 pub use guards::Scope;
+pub use names::Interpretation;
 pub use resolver::{Decision, DecisionState, Path, ReasonCode, SelectionBasis};
 pub use rules::{Intent, Rule};
+pub use session::{
+    DecisionEvidence, NameFact, NameProvenance, Outcome, Owner, Reason, SessionError,
+    SessionResult, SessionState, SessionVersion, Status, TransitionResult, new_session,
+    reset_session, transition, transition_str,
+};
 pub use text::{
     InvalidInput, InvalidReason, Normalized, TextKind, code_points, normalize, strip, validate,
 };
