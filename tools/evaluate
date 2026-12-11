@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Score a system on a labeled JSONL set and print only the three totals.
+
+Usage (Mosu runs or approves every run on the test set):
+    python3.14 -B -I tools/evaluate --set ~/Timmy_test/test.jsonl --system prototype \
+        --prototype .tools/thai-anti-scam-ai
+
+A file named test.jsonl must match data/test.sha256 or nothing is scored.
+Labels are GREETING, BOT_IDENTITY, BOT_CAPABILITIES, THANKS, FAREWELL, HELP or
+UNKNOWN; a prediction of EMPTY_INPUT, or input the system rejects, counts as
+UNKNOWN. Definitions (docs/SPEC.md "ข้อมูลและการวัดผล"):
+
+    correct    = labeled not UNKNOWN and predicted == label / labeled not UNKNOWN
+    wrong      = predicted not UNKNOWN and predicted != label / all
+    not_known  = predicted UNKNOWN / all
+"""
+
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+LABELS = ("GREETING", "BOT_IDENTITY", "BOT_CAPABILITIES", "THANKS", "FAREWELL", "HELP", "UNKNOWN")
+
+
+def die(message):
+    sys.exit(f"error: {message}")
+
+
+def prototype_predictor(prototype_dir):
+    sys.path.insert(0, str(prototype_dir))
+    from thai_ai.engine import process_text
+
+    def predict(text):
+        try:
+            intent = process_text(text).intent
+        except ValueError:
+            return "UNKNOWN"
+        return "UNKNOWN" if intent == "EMPTY_INPUT" else intent
+
+    return predict
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--set", type=Path, required=True, dest="path")
+    parser.add_argument("--system", choices=("prototype", "timmy"), required=True)
+    parser.add_argument("--prototype", type=Path, help="prototype checkout for --system prototype")
+    args = parser.parse_args(argv[1:])
+    path = args.path.expanduser().resolve()
+
+    if path.name == "test.jsonl":
+        lock = REPO / "data" / "test.sha256"
+        if not lock.exists():
+            die("data/test.sha256 is missing: the test set is not locked yet")
+        expected = lock.read_text(encoding="utf-8").split()[0]
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            die("test.jsonl does not match data/test.sha256")
+
+    if args.system == "prototype":
+        if args.prototype is None:
+            die("--prototype is required for --system prototype")
+        predict = prototype_predictor(args.prototype.expanduser().resolve())
+    else:
+        die("--system timmy needs the Python binding (M7) or a Rust runner (M5): not available yet")
+
+    total = labeled = correct = wrong = not_known = 0
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            label = row.get("intent")
+            if label not in LABELS:
+                die(f"line {n}: missing or invalid intent label")
+            got = predict(row["text"])
+            total += 1
+            if label != "UNKNOWN":
+                labeled += 1
+                correct += got == label
+            if got == "UNKNOWN":
+                not_known += 1
+            elif got != label:
+                wrong += 1
+    if not total or not labeled:
+        die("no labeled rows to score")
+    print(f"correct: {correct / labeled:.4f}")
+    print(f"wrong: {wrong / total:.4f}")
+    print(f"not_known: {not_known / total:.4f}")
+
+
+if __name__ == "__main__":
+    main(sys.argv)
