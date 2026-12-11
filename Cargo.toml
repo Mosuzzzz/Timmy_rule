@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "bindings/python"]
+members = ["core", "bindings/python", "bindings/flutter/rust"]
 
 [workspace.package]
 edition = "2024"

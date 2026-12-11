@@ -138,7 +138,19 @@ struct RawFile {
     /// Functions for declared intents, called by the program that uses Tim.
     #[serde(default)]
     actions: Vec<RawAction>,
+    /// Answers to a question Tim asks before a tool that cannot be undone.
+    #[serde(default)]
+    confirm_words: RawConfirm,
     responses: RawResponses,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawConfirm {
+    #[serde(default)]
+    yes: Vec<String>,
+    #[serde(default)]
+    no: Vec<String>,
 }
 
 /// A file laid over the rules file: everything optional but `format`.
@@ -161,6 +173,8 @@ struct RawOverlay {
     courtesy_intents: Vec<String>,
     #[serde(default)]
     actions: Vec<RawAction>,
+    #[serde(default)]
+    confirm_words: RawConfirm,
     #[serde(default)]
     responses: RawResponses,
 }
@@ -270,6 +284,9 @@ pub(crate) struct Config {
     pub(crate) actions: Vec<ActionDef>,
     /// Each rule's compiled templates.
     pub(crate) templates: Vec<Vec<Template>>,
+    /// Whole answers meaning yes and no (`confirm_words`).
+    pub(crate) confirm_yes: Vec<Vec<u32>>,
+    pub(crate) confirm_no: Vec<Vec<u32>>,
 }
 
 /// A JSON object read as `T`, straight from the text so duplicate keys are
@@ -326,6 +343,16 @@ pub(crate) fn load(base: &str, overlays: &[&str]) -> Result<Config, ConfigError>
             }
         }
         raw.context_patterns.extend(over.context_patterns);
+        for (list, more) in [
+            (&mut raw.confirm_words.yes, over.confirm_words.yes),
+            (&mut raw.confirm_words.no, over.confirm_words.no),
+        ] {
+            for word in more {
+                if !list.contains(&word) {
+                    list.push(word);
+                }
+            }
+        }
         for (n, action) in over.actions.into_iter().enumerate() {
             raw.actions.push(action);
             action_at.push(format!("{here}.actions[{n}]"));
@@ -484,6 +511,20 @@ fn check(
         courtesy.push(intent);
     }
     let responses = check_responses(raw.responses, &courtesy, &declared, &actions, &find)?;
+    let confirm_yes = literal_list(&raw.confirm_words.yes, "confirm_words.yes")?;
+    let confirm_no = literal_list(&raw.confirm_words.no, "confirm_words.no")?;
+    if let Some(word) = confirm_yes.iter().find(|w| confirm_no.contains(w)) {
+        return Err(err(
+            ConfigErrorKind::DuplicateLiteral,
+            "confirm_words.no",
+            format!(
+                "{} is yes and no",
+                word.iter()
+                    .filter_map(|&c| char::from_u32(c))
+                    .collect::<String>()
+            ),
+        ));
+    }
     Ok(Config {
         endings,
         rules,
@@ -494,6 +535,8 @@ fn check(
         responses,
         actions,
         templates,
+        confirm_yes,
+        confirm_no,
     })
 }
 

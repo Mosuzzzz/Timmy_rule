@@ -1,4 +1,6 @@
 /target/
+# Mosu keeps the Android demo app out of git (11 Dec 2026)
+/apps/
 /.tools/
 .DS_Store
 __pycache__/

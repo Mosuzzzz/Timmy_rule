@@ -62,6 +62,11 @@ pub(crate) const SESSION_SLOTS: [(&str, bool); 15] = [
     ("INVALID_NAME/INVALID_NAME_VALUE", false),
 ];
 
+/// The agent's default replies (`AGENT/<slot>`): copied into a tool that has
+/// none of its own, and the reply to a "no" before a tool runs.
+pub(crate) const AGENT_SLOTS: [&str; 5] = ["MATCHED", "MISSING", "DONE", "FAILED", "CANCELLED"];
+
+pub(crate) const AGENT_PREFIX: &str = "AGENT/";
 pub(crate) const SESSION_PREFIX: &str = "SESSION/";
 pub(crate) const COURTESY_PATH: &str = "courtesy";
 
@@ -73,6 +78,8 @@ pub(crate) enum Slot {
     Session(&'static str),
     /// The acknowledgement of a courtesy intent beside another topic.
     Courtesy(Intent),
+    /// An entry of `AGENT_SLOTS`.
+    Agent(&'static str),
 }
 
 impl Slot {
@@ -82,13 +89,14 @@ impl Slot {
             Slot::Engine(intent, path) => format!("{}/{}", intent.as_str(), path.as_str()),
             Slot::Session(name) => format!("{SESSION_PREFIX}{name}"),
             Slot::Courtesy(intent) => format!("{}/{COURTESY_PATH}", intent.as_str()),
+            Slot::Agent(name) => format!("{AGENT_PREFIX}{name}"),
         }
     }
 
     /// Whether `{name}` may appear in the plain list.
     pub(crate) fn always_named(&self) -> bool {
         match self {
-            Slot::Engine(..) | Slot::Courtesy(_) => false,
+            Slot::Engine(..) | Slot::Courtesy(_) | Slot::Agent(_) => false,
             Slot::Session(name) => SESSION_SLOTS.iter().any(|&(n, named)| n == *name && named),
         }
     }
@@ -127,6 +135,11 @@ impl Responses {
             .iter()
             .find(|(k, _)| k.slot == *slot && k.named == named)
             .map(|(_, list)| list.as_slice())
+    }
+
+    /// The plain reply list for `slot`.
+    pub(crate) fn list_of(&self, slot: &Slot) -> Option<&[String]> {
+        self.list(slot, false)
     }
 
     /// The first plain reply for an intent/path.
@@ -173,6 +186,13 @@ pub(crate) fn parse_key(
     intent: impl Fn(&str) -> Option<Intent>,
     has_action: impl Fn(&Intent) -> bool,
 ) -> Option<ResponseKey> {
+    if let Some(name) = key.strip_prefix(AGENT_PREFIX) {
+        let &slot = AGENT_SLOTS.iter().find(|&&n| n == name)?;
+        return Some(ResponseKey {
+            slot: Slot::Agent(slot),
+            named: false,
+        });
+    }
     if let Some(name) = key.strip_prefix(SESSION_PREFIX) {
         let &(slot, _) = SESSION_SLOTS.iter().find(|&&(n, _)| n == name)?;
         return Some(ResponseKey {
@@ -229,6 +249,10 @@ mod tests {
             assert!(parse_key(&format!("{key}/other")).is_none());
             assert!(parse_key(&format!("{key}/named/x")).is_none());
         }
+        for name in AGENT_SLOTS {
+            let key = format!("AGENT/{name}");
+            assert_eq!(parse_key(&key).expect("agent key parses").slot.key(), key);
+        }
         for (name, _) in SESSION_SLOTS {
             let key = format!("SESSION/{name}");
             let parsed = parse_key(&key).expect("session key parses");
@@ -248,6 +272,10 @@ mod tests {
             "UNKNOWN/empty",
             "SESSION/",
             "SESSION/DELEGATED",
+            "AGENT/",
+            "AGENT/OTHER",
+            "AGENT/matched",
+            "AGENT/MATCHED/named",
             "SESSION/INVALID_NAME",
             "SESSION/set",
         ] {

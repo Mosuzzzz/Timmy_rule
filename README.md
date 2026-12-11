@@ -27,6 +27,8 @@ Tim: ผมยังตอบเรื่องนี้ไม่ได้คร
 - **จำชื่อผู้ใช้ระหว่างคุย:** ใช้ชื่อในคำตอบ และแก้หรือลืมชื่อได้
 - **ผลคงที่:** ข้อความเดิมที่จุดเดิมในบทสนทนาได้ผลเดิมทุกครั้ง ทุกแพลตฟอร์ม
 - **ใส่ข้อมูลของคุณเองได้:** เพิ่มเรื่องใหม่ กฎ และคำตอบด้วยไฟล์ JSON ของคุณ โดยไม่แก้โค้ด ([คู่มือ](docs/CUSTOM_RULES.md))
+- **ใช้เป็น Agent ใน Rust และ Flutter ได้:** ใส่ tool เป็น closure หรือฟังก์ชัน Dart (async ได้) แล้ว `agent.chat("เช็กออเดอร์ 1234")` Tim เรียก tool ให้และตอบจากผล ถามยืนยันในแชตก่อนทำสิ่งที่ย้อนกลับไม่ได้ (`cargo run --example agent`, คู่มือ [Rust](docs/CUSTOM_RULES.md#ใช้-tim-เป็น-agent-ใน-rust) · [Flutter](docs/FLUTTER.md))
+- **ใช้ในแอป Android ได้:** ทำงานในเครื่อง ไม่ใช้เน็ต ([วิธีใส่ในแอป Flutter](docs/FLUTTER.md))
 - **เรียกฟังก์ชันของคุณเองได้:** Tim บอกว่าควรเรียกฟังก์ชันไหนด้วยค่าอะไร เช่น "เช็กออเดอร์ 1234" → `check_order(order_no="1234")` โปรแกรมของคุณเป็นคนเรียก แล้ว Tim ตอบจากผลลัพธ์ ([คู่มือ](docs/CUSTOM_RULES.md#เรียกฟังก์ชันของคุณเอง))
 
 ## เริ่มใช้
@@ -41,6 +43,12 @@ cargo test -p timmy_rule                                       # เทสต์
 
 ### ใช้เป็น library (Rust)
 
+```toml
+# Cargo.toml
+[dependencies]
+timmy_rule = { git = "https://github.com/Mosuzzzz/Timmy_rule.git" }
+```
+
 ```rust
 use timmy_rule::{Engine, new_session, transition_str};
 
@@ -51,6 +59,21 @@ let reply = engine.process_str("ขอบคุณครับ")?;          // r
 let state = new_session("chat-1")?;
 let t = transition_str(&engine, "ผมชื่อเมฆ", &state, "chat-1", "t1")?;
 let state = t.next_state;
+```
+
+แบบ Agent: ใส่ tool เป็น closure แล้วคุยได้เลย Agent จำบทสนทนาเองและเรียก tool ให้
+
+```rust
+use timmy_rule::{Agent, Tool};
+
+let mut agent = Agent::builder()
+    .tool(Tool::new("check_order")
+        .when("เช็กออเดอร์ {order_no:number}")
+        .reply("ออเดอร์ {order_no}: {result}")
+        .run(|args| Ok(format!("กำลังจัดส่ง ({})", args.get("order_no").unwrap_or_default()))))
+    .build()?;
+agent.chat("เช็กออเดอร์ 1234")?;   // "ออเดอร์ 1234: กำลังจัดส่ง (1234)"
+agent.chat("สวัสดีครับ")?;         // คุยเล่นได้เหมือนเดิม
 ```
 
 ### Python
@@ -68,6 +91,55 @@ timmy_rule.process_text("สวัสดีครับ")   # {"intent": "GREETI
 ```
 
 `cargo test --workspace` build binding Python ด้วย จึงต้องมี Python 3.14 ตามที่ตั้งไว้ข้างบน
+
+### ใช้ในแอป Flutter (Android)
+
+คู่มือเต็ม: [docs/FLUTTER.md](docs/FLUTTER.md)
+
+**1. เตรียมเครื่อง:** ต้องมี Flutter, Android SDK/NDK และ Rust พร้อม target ของ Android
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi
+```
+
+**2. เพิ่ม package**
+
+```bash
+flutter pub add timmy_rule --git-url=https://github.com/Mosuzzzz/Timmy_rule.git --git-path=bindings/flutter
+```
+
+แล้วเพิ่มใน `android/app/build.gradle.kts` ส่วน `defaultConfig`:
+
+```kotlin
+ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+```
+
+**3. ใช้งาน**
+
+```dart
+import 'package:timmy_rule/timmy_rule.dart';
+
+await RustLib.init();                                  // ครั้งเดียวตอนเปิดแอป
+
+final agent = TimAgent(tools: [                        // หนึ่ง agent = หนึ่งบทสนทนา
+  TimTool('check_order',
+      when: ['เช็กออเดอร์ {order_no:number}', 'เช็กออเดอร์'],
+      ask: 'ขอเลขออเดอร์ด้วยครับ',
+      reply: 'ออเดอร์ {order_no}: {result}',
+      run: (args) async => await myApi.status(args['order_no']!)),
+  TimTool('cancel_order',
+      when: ['ยกเลิกออเดอร์ {order_no:number}'],
+      confirm: 'จะยกเลิกออเดอร์ {order_no} ใช่ไหมครับ',   // ถามก่อนทำ
+      reply: 'ยกเลิกออเดอร์ {order_no} แล้วครับ',
+      run: (args) async => await myApi.cancel(args['order_no']!)),
+]);
+
+final reply = await agent.chat(text);                  // await ให้เสร็จก่อนส่งข้อความถัดไป
+```
+
+- **คุยอย่างเดียว:** ไม่มี tool ก็ใช้ `TimAgent(tools: [])` ได้ Tim ยังคุยเล่นและจำชื่อได้
+- **การรันครั้งแรกช้า:** ต้องคอมไพล์ Rust ก่อน
+- **ยังไม่มี iOS:** และยังไม่ได้ลองบนโทรศัพท์จริง
 
 ## ใส่ข้อมูลของคุณเอง
 
@@ -102,7 +174,7 @@ let engine = Engine::builtin_with(&[&mine])?;
 
 | ชุด | เข้าใจถูก | เข้าใจผิด | ตอบไม่เข้าใจ (เมื่อควรตอบ) |
 | --- | --- | --- | --- |
-| ชุดพัฒนา (1,515 ข้อความ) | 78% | 0% | 86% |
+| ชุดพัฒนา (1,524 ข้อความ) | 94% | 0% | 84% |
 | ชุดทดสอบจากข้อความจริง (M5, ก่อนมีคุยเล่น) | 55% | 4.5% | 84% |
 
 - **เทียบต้นแบบ:** บนชุดทดสอบเดียวกัน ต้นแบบเข้าใจถูก 0%
@@ -125,11 +197,12 @@ let engine = Engine::builtin_with(&[&mine])?;
 | --- | --- |
 | `core/` | crate `timmy_rule`: ตัดสินใจ, Session, ตรวจไฟล์กฎ (ไม่มี I/O) |
 | `bindings/python/` | binding Python (PyO3) และ CLI `chat.py` |
+| `bindings/flutter/` | binding Dart (flutter_rust_bridge 2.13.0) package `timmy_rule` สำหรับแอป Flutter |
 | `rules/` | `th.json` กฎของ Tim และ `examples/` ตัวอย่างไฟล์เสริม |
 | `data/` | ชุดพัฒนา แหล่งข้อมูล และบันทึกการติดป้าย |
 | `tests/golden/` | ผลจากต้นแบบที่ใช้เทียบ (ห้ามแก้ด้วยมือ) |
 | `tools/` | สร้าง golden, เทียบต้นแบบ, วัดผล, จัดรูปไฟล์กฎ |
-| `docs/` | [SPEC.md](docs/SPEC.md) (spec หลัก) และ [CUSTOM_RULES.md](docs/CUSTOM_RULES.md) |
+| `docs/` | [SPEC.md](docs/SPEC.md) (spec หลัก), [CUSTOM_RULES.md](docs/CUSTOM_RULES.md) (ไฟล์กฎและ Agent) และ [FLUTTER.md](docs/FLUTTER.md) (ใช้ในแอป Flutter) |
 
 ## สถานะ
 
@@ -137,7 +210,7 @@ let engine = Engine::builtin_with(&[&mine])?;
 | --- | --- |
 | M1–M6: core, ชั้น 1–3, Session | เสร็จ |
 | M7: binding Python | เสร็จ |
-| M7: แอปมือถือ (Flutter) | พักไว้ |
+| M7: แอปมือถือ (Flutter, Android) | เสร็จบน emulator (โทรศัพท์จริงยังไม่ได้ทดสอบ) |
 | M8: คุยเล่น, ประโยคยาว, สองเรื่องในข้อความเดียว, ไฟล์เสริม | เสร็จ (ชุดทดสอบคุยเล่นมีเครื่องมือพร้อม รอสร้าง) |
 | M9: เรียกฟังก์ชันของคุณเอง | กลไกเสร็จ (ทดสอบด้วยประโยคที่แต่ง ยังไม่มีชุดทดสอบจริง) |
 

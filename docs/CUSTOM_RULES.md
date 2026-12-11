@@ -165,6 +165,93 @@ if let Some(a) = &reply.action {
 
 `--actions` โหลดไฟล์ Python แล้วรันในเครื่องคุณ ใช้เฉพาะไฟล์ที่เชื่อถือได้
 
+## ใช้ Tim เป็น Agent ใน Rust
+
+ถ้าเขียน Rust ไม่ต้องเขียน JSON หรือวนเรียกฟังก์ชันเอง ใส่ tool เป็น closure แล้วคุยได้เลย Agent จำบทสนทนา เรียก tool และตอบจากผลให้:
+
+```rust
+use timmy_rule::{Agent, Tool};
+
+let mut agent = Agent::builder()
+    .tool(Tool::new("check_order")
+        .when("เช็กออเดอร์ {order_no:number}")       // ค่าอยู่ใน {…}
+        .when("เช็กออเดอร์")                          // ไม่มีค่า → Tim ถามกลับ
+        .ask("ขอเลขออเดอร์ด้วยครับ")
+        .reply("ออเดอร์ {order_no}: {result}")
+        .run(|args| Ok(my_lookup(args.get("order_no").unwrap_or_default()))))
+    .tool(Tool::new("cancel_order")
+        .when("ยกเลิกออเดอร์ {order_no:number}")
+        .confirm("จะยกเลิกออเดอร์ {order_no} ใช่ไหมครับ")   // ถามก่อนทำ
+        .reply("ยกเลิกออเดอร์ {order_no} แล้วครับ")
+        .run(|args| my_cancel(args.get("order_no").unwrap_or_default())))
+    .build()?;                                         // tool ผิดได้ ConfigError บอกตำแหน่ง
+
+agent.chat("เช็กออเดอร์ 1234")?;      // "ออเดอร์ 1234: กำลังจัดส่ง"
+agent.chat("เช็กออเดอร์")?;           // "ขอเลขออเดอร์ด้วยครับ"
+agent.chat("1234")?;                  // เรียก check_order แล้วตอบผล
+agent.chat("ยกเลิกออเดอร์ 1234")?;    // "จะยกเลิกออเดอร์ 1234 ใช่ไหมครับ" (ยังไม่เรียก)
+agent.chat("ใช่ครับ")?;               // เรียก cancel_order แล้ว "ยกเลิกออเดอร์ 1234 แล้วครับ"
+agent.chat("สวัสดีครับ")?;            // คุยเล่นและจำชื่อได้เหมือนเดิม
+```
+
+ลองตัวอย่างที่รันได้: `cargo run --example agent`
+
+| เมธอดของ `Tool` | ความหมาย |
+| --- | --- |
+| `when(ประโยค)` | ประโยคที่เรียก tool ต้องตรงทั้งประโยค ("ครับ"/"ค่ะ" ท้ายประโยคตัดได้) `{ชื่อ:number}` รับเลขไทยหรืออารบิก `{ชื่อ}` หรือ `{ชื่อ:text}` รับ 1–3 คำ ใส่ได้หลายประโยค |
+| `run(closure)` | ฟังก์ชันจริง รับ `&Args` (`args.get("ชื่อ")`) คืน `Ok(ผล)` หรือ `Err(เหตุผล)` |
+| `reply` / `failed` | คำตอบหลังทำสำเร็จ / ไม่สำเร็จ มี `{result}` และค่าต่าง ๆ |
+| `ask` | คำถามเมื่อขาดค่า |
+| `confirm(คำถาม)` | ถามก่อนทำ ผู้ใช้ตอบ "ใช่/ยืนยัน/ตกลง…" ในข้อความถัดไปจึงเรียก ตอบ "ไม่/ยกเลิก…" หรือพูดเรื่องอื่นก็ไม่เรียก |
+
+- **ไม่ตั้งคำตอบเอง:** ใช้คำตอบกลางของ Tim (`AGENT/…` ใน `rules/th.json`)
+- **ไม่เรียก tool เมื่อ:** ประโยคปฏิเสธ ("ไม่ต้องยกเลิกออเดอร์ 1234"), เล่าเรื่องคนอื่น, ไม่เข้าใจ หรือไม่ตรง `when` ทั้งประโยค
+- **ค่าที่ขาด:** tool ที่มีค่าเดียวเป็นตัวเลขรับเลขในข้อความถัดไปได้ ค่าแบบข้อความต้องพิมพ์ใหม่ทั้งประโยค
+- **หนึ่ง `Agent` = หนึ่งบทสนทนา:** ถ้ามีผู้ใช้หลายคน ให้สร้าง Agent ต่อคน และ `agent.reset()` ล้างบทสนทนา
+- **ใส่ไฟล์เสริมได้ด้วย:** `.rules(json)` เช่น วลีหรือคำตอบของ Tim ที่อยากเปลี่ยน
+- **มีใน Rust และ Flutter (Dart):** Python ยังไม่มี
+
+## ใช้ Tim เป็น Agent ใน Flutter
+
+ขั้นตอนตั้งแต่ติดตั้งจนมีหน้าแชตที่ใช้ได้อยู่ใน [FLUTTER.md](FLUTTER.md) ส่วนนี้สรุปแค่ตัว Agent
+
+เขียน tool เป็นฟังก์ชัน Dart ได้เลย และเป็น `async` ได้ เช่น เรียก API หรืออ่านฐานข้อมูล ส่วนการตัดสินใจทั้งหมดอยู่ใน core Rust ตัวเดียวกับข้างบน ได้แก่ จะเรียกเมื่อไร ใช้ค่าอะไร ต้องถามก่อนไหม และคำตอบไหนนับเป็นใช่ ฝั่ง Dart แค่เรียกฟังก์ชันตามชื่อที่ core บอก
+
+```yaml
+# pubspec.yaml
+dependencies:
+  timmy_rule:
+    git:
+      url: https://github.com/Mosuzzzz/Timmy_rule.git
+      path: bindings/flutter
+```
+
+```dart
+import 'package:timmy_rule/timmy_rule.dart';
+
+await RustLib.init();
+final agent = TimAgent(tools: [
+  TimTool('check_order',
+      when: ['เช็กออเดอร์ {order_no:number}', 'เช็กออเดอร์'],
+      ask: 'ขอเลขออเดอร์ด้วยครับ',
+      reply: 'ออเดอร์ {order_no}: {result}',
+      run: (args) async => await api.orderStatus(args['order_no']!)),   // throw = ไม่สำเร็จ
+  TimTool('cancel_order',
+      when: ['ยกเลิกออเดอร์ {order_no:number}'],
+      confirm: 'จะยกเลิกออเดอร์ {order_no} ใช่ไหมครับ',
+      reply: 'ยกเลิกออเดอร์ {order_no} แล้วครับ',
+      run: (args) => api.cancel(args['order_no']!)),
+]);
+
+final reply = await agent.chat(text);   // เอาไปแสดงในหน้าแชต
+```
+
+- **ฟิลด์ของ `TimTool`:** ใช้แบบเดียวกับ `Tool` ใน Rust ได้แก่ `when`, `ask`, `confirm`, `reply`, `failed` และ `run`
+- **เมื่อ `run` throw:** ข้อความ error ไปเป็น `{result}` ในคำตอบแบบไม่สำเร็จ
+- **ต้อง `await` แต่ละ `chat` ให้เสร็จก่อนส่งข้อความถัดไป:** หนึ่ง `TimAgent` = หนึ่งบทสนทนา
+- **tool หรือไฟล์เสริมผิด:** `TimAgent(...)` จะ throw ข้อความที่บอกตำแหน่ง เช่น `tools[0].name: invalid_action (...)`
+- **build:** เครื่องที่ build ต้องมี Rust และ target ของ Android (ดู README หัวข้อ "มือถือ")
+
 ## Tim ตัดสินอย่างไร (สรุป)
 
 - **ประโยคตรงหลายเรื่อง:** Tim ตอบว่าไม่เข้าใจ ยกเว้นเรื่องหนึ่งเป็นคำสุภาพ เช่น "สวัสดีครับ ร้านเปิดกี่โมง"

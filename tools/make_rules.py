@@ -89,6 +89,12 @@ def layout(doc):
         out.append("  },")
     if "courtesy_intents" in doc:
         out.append(f'  "courtesy_intents": {dumps(doc["courtesy_intents"])},')
+    if "confirm_words" in doc:
+        c = doc["confirm_words"]
+        out.append('  "confirm_words": {')
+        out.append(f'    "yes": {dumps(c["yes"])},')
+        out.append(f'    "no": {dumps(c["no"])}')
+        out.append("  },")
     out.append('  "responses": {')
     keys = list(doc["responses"])
     for i, k in enumerate(keys):

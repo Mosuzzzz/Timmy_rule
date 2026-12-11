@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod actions;
+mod agent;
 mod candidates;
 mod config;
 mod engine;
@@ -28,6 +29,7 @@ mod unicode_tables;
 pub use unicode_tables::UNICODE_VERSION;
 
 pub use actions::{Action, ActionDef, ActionOutcome, MAX_TEXT_SLOT, SlotKind};
+pub use agent::{Agent, AgentBuilder, AgentCore, AgentStep, Args, MAX_TOOL_NAME, Tool};
 pub use candidates::{
     Candidate, ContextEvidence, EvidenceRole, EvidenceSource, RoleEvidence, Span,
 };

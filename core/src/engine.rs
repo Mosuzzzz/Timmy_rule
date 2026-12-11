@@ -72,6 +72,9 @@ pub struct Engine {
     actions: Vec<ActionDef>,
     /// Each rule's templates, in view form.
     templates: Vec<Vec<Template>>,
+    /// `confirm_words` in view form, endings cut.
+    confirm_yes: Vec<Vec<u32>>,
+    confirm_no: Vec<Vec<u32>>,
 }
 
 fn view_form(literal: &[u32]) -> Vec<u32> {
@@ -110,6 +113,8 @@ impl Engine {
             let v = view_form(l);
             v[..without_endings(&v, &view_endings)].to_vec()
         };
+        let confirm_yes = config.confirm_yes.iter().map(cut).collect();
+        let confirm_no = config.confirm_no.iter().map(cut).collect();
         let exact = config
             .rules
             .iter()
@@ -160,6 +165,8 @@ impl Engine {
             names: NameGrammar::new().ok(),
             actions: config.actions,
             templates: config.templates,
+            confirm_yes,
+            confirm_no,
         })
     }
 
@@ -396,6 +403,81 @@ impl Engine {
         values.push(("result", result));
         self.responses
             .pick_with(&Slot::Engine(def.intent.clone(), path), None, 0, &values)
+    }
+
+    /// The text in view form with its endings cut, as layer 2 compares a
+    /// clause; `None` for empty or format-only text.
+    fn bare(&self, cps: &[u32]) -> Result<Option<Vec<u32>>, InvalidInput> {
+        let n = normalize(cps)?;
+        if n.kind != TextKind::Content {
+            return Ok(None);
+        }
+        let v = view(&n.text).text;
+        let len = without_endings(&v, &self.view_endings);
+        Ok(Some(v[..len].to_vec()))
+    }
+
+    /// Whether the whole text answers yes (`Some(true)`) or no
+    /// (`Some(false)`) by `confirm_words`; `None` for anything else.
+    pub fn confirmation(&self, cps: &[u32]) -> Result<Option<bool>, InvalidInput> {
+        Ok(self.bare(cps)?.and_then(|b| {
+            if self.confirm_yes.contains(&b) {
+                Some(true)
+            } else if self.confirm_no.contains(&b) {
+                Some(false)
+            } else {
+                None
+            }
+        }))
+    }
+
+    /// The text if it is only a number (Thai or ASCII digits, endings
+    /// allowed), in ASCII digits.
+    pub(crate) fn number_alone(&self, cps: &[u32]) -> Result<Option<String>, InvalidInput> {
+        Ok(self.bare(cps)?.and_then(|b| {
+            b.iter()
+                .map(|&cp| match cp {
+                    0x30..=0x39 => char::from_u32(cp),
+                    0x0E50..=0x0E59 => char::from_u32(cp - 0x0E50 + 0x30),
+                    _ => None,
+                })
+                .collect::<Option<String>>()
+        }))
+    }
+
+    /// The action `name` with `args`, as the rules files declare it.
+    pub(crate) fn action_named(&self, name: &str, args: Vec<(String, String)>) -> Option<Action> {
+        let def = self.actions.iter().find(|a| a.name == name)?;
+        Some(Action {
+            name: def.name.clone(),
+            args,
+            confirm: def.confirm,
+        })
+    }
+
+    /// The intent of the action `name`.
+    pub(crate) fn action_intent(&self, name: &str) -> Option<&Intent> {
+        self.actions
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| &a.intent)
+    }
+
+    /// The reply list `AGENT/<name>`.
+    pub(crate) fn agent_replies(&self, name: &'static str) -> Option<&[String]> {
+        self.responses.list_of(&Slot::Agent(name))
+    }
+
+    /// The reply before `action` is called (`INTENT/matched` with its values):
+    /// the question for an action to confirm.
+    pub(crate) fn action_question(&self, action: &Action) -> Option<String> {
+        let def = self.actions.iter().find(|a| a.name == action.name)?;
+        self.responses.pick_with(
+            &Slot::Engine(def.intent.clone(), Path::Matched),
+            None,
+            0,
+            &arg_refs(Some(action)),
+        )
     }
 
     /// The functions the rules files declare.
