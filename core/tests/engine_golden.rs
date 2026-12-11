@@ -1,5 +1,6 @@
-//! M2 criterion: layer-1 golden. Every case in tests/golden/engine.json must
-//! match the prototype in every recorded field, spans included.
+//! M2 criterion: layer-1 golden. With layers 2–3 off, every case in
+//! tests/golden/engine.json must match the prototype in every recorded
+//! field, spans included.
 
 use serde_json::Value;
 use timmy_rule::{Decision, Engine, InvalidInput, Path, code_points};
@@ -105,8 +106,10 @@ fn builtin_rules_equal_prototype_rules() {
     let g = golden();
     let engine = Engine::builtin();
     let want = g["rules"].as_array().expect("rules");
-    assert_eq!(engine.rules().len(), want.len());
-    for (got, w) in engine.rules().iter().zip(want) {
+    // Layer-1 rules are the prototype's; rules added from M5 are layer 2.
+    let layer_one: Vec<_> = engine.rules().iter().filter(|r| r.layer == 1).collect();
+    assert_eq!(layer_one.len(), want.len());
+    for (got, w) in layer_one.into_iter().zip(want) {
         assert_eq!(got.id, s(&w["id"]));
         assert_eq!(got.intent.as_str(), s(&w["intent"]), "{}", got.id);
         assert_eq!(i64::try_from(n(&w["priority"])).ok(), Some(got.priority));
@@ -131,7 +134,7 @@ fn builtin_rules_equal_prototype_rules() {
 #[test]
 fn every_prototype_response_path_has_a_tim_reply() {
     let g = golden();
-    let engine = Engine::builtin();
+    let engine = Engine::builtin().with_max_layer(1);
     for row in g["responses"].as_array().expect("responses") {
         let (intent, path) = (s(&row[0]), s(&row[1]));
         // Reach each path through a real decision where the rules allow it.
@@ -162,7 +165,7 @@ fn every_prototype_response_path_has_a_tim_reply() {
 #[test]
 fn every_golden_case_matches_prototype_layer1() {
     let g = golden();
-    let engine = Engine::builtin();
+    let engine = Engine::builtin().with_max_layer(1);
     let cases = g["cases"].as_array().expect("cases");
     assert!(cases.len() > 10_000);
     let mut mismatches = Vec::new();

@@ -34,13 +34,9 @@ fn rule(doc: &mut Value, n: usize) -> &mut Value {
 #[test]
 fn builtin_file_loads_and_is_the_engine() {
     let engine = Engine::from_json(BUILTIN_RULES_JSON).expect("loads");
-    assert_eq!(engine.rules().len(), 10);
+    assert_eq!(engine.rules().iter().filter(|r| r.layer == 1).count(), 10);
     assert_eq!(Engine::builtin().rules(), engine.rules());
-    assert!(
-        engine.endings().is_empty(),
-        "endings arrive in M5, test-first"
-    );
-    assert!(engine.rules().iter().all(|r| r.keywords.is_empty()));
+    assert!(!engine.endings().is_empty());
 }
 
 #[test]
@@ -62,15 +58,15 @@ fn tim_speaks_as_phom_khrap() {
 fn edits_to_the_file_change_the_engine() {
     let mut doc = builtin();
     let phrases = rule(&mut doc, 0)["phrases"].as_array_mut().expect("list");
-    phrases.push(json!("หวัดดีค้าบ"));
+    phrases.push(json!("สวัสดีชาวไทม์"));
     doc["responses"]["GREETING/matched"] = json!(["หวัดดีครับ"]);
     let engine = Engine::from_json(&doc.to_string()).expect("edited file loads");
-    let reply = engine.process_str("หวัดดีค้าบ").expect("valid");
+    let reply = engine.process_str("สวัสดีชาวไทม์").expect("valid");
     assert_eq!(reply.intent, Intent::Greeting);
     assert_eq!(reply.rule_id.as_deref(), Some("greeting.direct"));
     assert_eq!(reply.response, "หวัดดีครับ");
     // The built-in engine does not know the new phrase.
-    let builtin = Engine::builtin().process_str("หวัดดีค้าบ").expect("valid");
+    let builtin = Engine::builtin().process_str("สวัสดีชาวไทม์").expect("valid");
     assert_eq!(builtin.intent, Intent::Unknown);
 }
 
@@ -341,4 +337,61 @@ fn responses_are_checked() {
             .expect("object")
             .remove("FAREWELL/matched");
     });
+}
+
+#[test]
+fn layers_and_keyword_filters_are_checked() {
+    for bad in [0, 3, -1] {
+        refused("layer", K::InvalidLayer, "rules[0].layer", |d| {
+            rule(d, 0)["layer"] = json!(bad);
+        });
+    }
+    refused(
+        "keywords without filters",
+        K::MissingKeywordFilters,
+        "rules[",
+        |d| {
+            d.as_object_mut().expect("object").remove("keyword_filters");
+        },
+    );
+    for bad in [0, -5] {
+        refused(
+            "max_length",
+            K::InvalidKeywordFilters,
+            "keyword_filters.max_length",
+            |d| {
+                d["keyword_filters"]["max_length"] = json!(bad);
+            },
+        );
+    }
+    for field in ["block_before", "block_after", "allow_after"] {
+        refused(
+            field,
+            K::InvalidLiteral,
+            &format!("keyword_filters.{field}[0]"),
+            |d| {
+                d["keyword_filters"][field] = json!([" ไม่"]);
+            },
+        );
+        refused(
+            field,
+            K::DuplicateLiteral,
+            &format!("keyword_filters.{field}[1]"),
+            |d| {
+                d["keyword_filters"][field] = json!(["ไม่", "ไม่"]);
+            },
+        );
+    }
+    refused("unknown filter field", K::Json, "file", |d| {
+        d["keyword_filters"]["block"] = json!([]);
+    });
+    // Without keywords the filters may be left out.
+    let mut doc = builtin();
+    for r in doc["rules"].as_array_mut().expect("rules") {
+        r["keywords"] = json!([]);
+    }
+    doc.as_object_mut()
+        .expect("object")
+        .remove("keyword_filters");
+    Engine::from_json(&doc.to_string()).expect("loads without filters");
 }

@@ -118,6 +118,9 @@ pub struct Decision {
     pub selection_basis: Option<SelectionBasis>,
     /// Index of the winner in `candidates`.
     pub winner: Option<usize>,
+    /// The layer whose evidence decided (1 exact, 2 endings, 3 keywords), or
+    /// 0 when no layer found any.
+    pub layer: u8,
 }
 
 impl Decision {

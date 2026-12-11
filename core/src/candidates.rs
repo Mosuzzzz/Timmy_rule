@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::guards::{ContextPattern, Scope};
-use crate::matching::{Match, PairSide, find_matches};
+use crate::matching::{ClauseLayer, Match, PairSide, find_matches};
 use crate::rules::{Intent, Rule};
 use crate::text::code_points;
 
@@ -79,13 +79,15 @@ pub struct ContextEvidence {
     pub roles: [RoleEvidence; 2],
 }
 
-/// Guarded candidates in rule-id order, and the eligible matches behind them.
+/// Guarded candidates in rule-id order, the eligible matches behind them,
+/// and whether the layer found any evidence at all (guarded or not).
 pub(crate) fn collect_content(
     text: &[u32],
     rules: &[Rule],
+    layer: ClauseLayer<'_>,
     patterns: &[ContextPattern],
-) -> (Vec<Candidate>, Vec<Match>) {
-    let matches = find_matches(text, rules, patterns);
+) -> (Vec<Candidate>, Vec<Match>, bool) {
+    let matches = find_matches(text, rules, layer, patterns);
     let mut eligible: Vec<Match> = matches
         .iter()
         .copied()
@@ -103,15 +105,21 @@ pub(crate) fn collect_content(
         });
     }
 
+    let candidates = candidates_from(&eligible, rules);
+    (candidates, eligible, !matches.is_empty())
+}
+
+/// One candidate per rule with every span, in rule-id order.
+pub(crate) fn candidates_from(eligible: &[Match], rules: &[Rule]) -> Vec<Candidate> {
     let mut spans_by_rule: BTreeMap<&str, (usize, BTreeSet<Span>)> = BTreeMap::new();
-    for m in &eligible {
+    for m in eligible {
         spans_by_rule
             .entry(rules[m.rule].id.as_str())
             .or_insert_with(|| (m.rule, BTreeSet::new()))
             .1
             .insert(m.span);
     }
-    let candidates = spans_by_rule
+    spans_by_rule
         .into_values()
         .map(|(i, spans)| Candidate {
             rule_id: rules[i].id.clone(),
@@ -120,8 +128,7 @@ pub(crate) fn collect_content(
             specificity: rules[i].specificity,
             spans: spans.into_iter().collect(),
         })
-        .collect();
-    (candidates, eligible)
+        .collect()
 }
 
 const QUESTION_INTENTS: [Intent; 2] = [Intent::BotIdentity, Intent::BotCapabilities];

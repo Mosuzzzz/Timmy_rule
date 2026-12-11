@@ -57,6 +57,7 @@ def layout(doc):
             f'      "intent": {dumps(r["intent"])}',
             f'      "priority": {r["priority"]}',
             f'      "specificity": {r["specificity"]}',
+            *([f'      "layer": {r["layer"]}'] if r.get("layer", 1) != 1 else []),
             f'      "phrases": {str_list(r["phrases"], 6)}',
             f'      "signals": {str_list(r["signals"], 6)}',
             f'      "keywords": {str_list(r["keywords"], 6)}',
@@ -68,6 +69,14 @@ def layout(doc):
     for i, p in enumerate(pats):
         out.append("    " + dumps(p) + ("," if i < len(pats) - 1 else ""))
     out.append("  ],")
+    if "keyword_filters" in doc:
+        f = doc["keyword_filters"]
+        out.append('  "keyword_filters": {')
+        out.append(f'    "max_length": {f["max_length"]},')
+        out.append(f'    "block_before": {str_list(f["block_before"], 4)},')
+        out.append(f'    "block_after": {str_list(f["block_after"], 4)},')
+        out.append(f'    "allow_after": {str_list(f.get("allow_after", []), 4)}')
+        out.append("  },")
     out.append('  "responses": {')
     keys = list(doc["responses"])
     for i, k in enumerate(keys):

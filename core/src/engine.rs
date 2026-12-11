@@ -1,18 +1,32 @@
-//! The engine: normalize, match, guard, collect, resolve and reply.
+//! The engine: normalize, then match in layers, guard, collect, resolve and
+//! reply.
+//!
+//! Layer 1 is the prototype exactly. Layers 2 (endings cut in the matching
+//! view) and 3 (keywords) run only when the layer before found no evidence at
+//! all, guarded or not, so a prototype decision never changes and a guarded
+//! sentence is never retried more loosely.
 
-use crate::candidates::{collect_content, collect_roles};
+use crate::candidates::{
+    Candidate, ContextEvidence, Span, candidates_from, collect_content, collect_roles,
+};
 use crate::config::{ConfigError, load};
 use crate::guards::ContextPattern;
+use crate::keywords::{KeywordFilters, keyword_matches};
+use crate::matching::ClauseLayer;
 use crate::resolver::{Decision, DecisionState, Path, ReasonCode, content_state, select};
 use crate::response::Responses;
-use crate::rules::{Intent, Rule};
+use crate::rules::{Intent, Literals, Rule};
 use crate::text::{InvalidInput, TextKind, code_points, normalize};
+use crate::view::{View, view, without_endings};
 
 /// `rules/th.json`, embedded at compile time.
 pub const BUILTIN_RULES_JSON: &str = include_str!("../../rules/th.json");
 
 /// Said when a reply list is missing, which a checked file never allows.
 const LAST_RESORT_REPLY: &str = "ผมยังตอบเรื่องนี้ไม่ได้ครับ";
+
+/// The highest layer: keywords.
+pub const MAX_LAYER: u8 = 3;
 
 /// A reply: the intent, Tim's text, and the rule that decided it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,14 +37,31 @@ pub struct Reply {
     pub rule_id: Option<String>,
 }
 
-/// Checked rules, context patterns and replies. Immutable and `Sync`, so one
-/// engine can serve many threads.
-#[derive(Debug, Clone)]
+/// Checked rules, context patterns and replies, with each layer's literals
+/// prepared. Immutable and `Sync`, so one engine can serve many threads.
+#[derive(Debug, Clone, Default)]
 pub struct Engine {
     endings: Vec<Vec<u32>>,
     rules: Vec<Rule>,
     patterns: Vec<ContextPattern>,
     responses: Responses,
+    max_layer: u8,
+    /// Layer 1: the phrases and signals of layer-1 rules, as written.
+    exact: Vec<Literals>,
+    /// Layer 2: every rule's phrases and signals in view form, endings cut.
+    loose: Vec<Literals>,
+    view_endings: Vec<Vec<u32>>,
+    /// Layer 3: keywords and filters in view form.
+    view_keywords: Vec<Vec<Vec<u32>>>,
+    view_filters: KeywordFilters,
+}
+
+fn view_form(literal: &[u32]) -> Vec<u32> {
+    view(literal).text
+}
+
+fn view_list(list: &[Vec<u32>]) -> Vec<Vec<u32>> {
+    list.iter().map(|l| view_form(l)).collect()
 }
 
 impl Engine {
@@ -38,69 +69,146 @@ impl Engine {
     pub fn builtin() -> Engine {
         // The embedded file is checked by unit tests, so it always loads; an
         // engine without rules keeps this panic-free if it ever did not.
-        Engine::from_json(BUILTIN_RULES_JSON).unwrap_or_else(|_| Engine {
-            endings: Vec::new(),
-            rules: Vec::new(),
-            patterns: Vec::new(),
-            responses: Responses::default(),
-        })
+        Engine::from_json(BUILTIN_RULES_JSON).unwrap_or_default()
     }
 
     /// An engine from the text of a rules file; refused whole if any field
     /// fails its check.
     pub fn from_json(text: &str) -> Result<Engine, ConfigError> {
         let config = load(text)?;
+        let view_endings = view_list(&config.endings);
+        let cut = |l: &Vec<u32>| {
+            let v = view_form(l);
+            v[..without_endings(&v, &view_endings)].to_vec()
+        };
+        let exact = config
+            .rules
+            .iter()
+            .map(|r| match r.layer {
+                1 => Literals {
+                    phrases: r.phrases.clone(),
+                    signals: r.signals.clone(),
+                },
+                _ => Literals::default(),
+            })
+            .collect();
+        let loose = config
+            .rules
+            .iter()
+            .map(|r| Literals {
+                phrases: r.phrases.iter().map(cut).collect(),
+                signals: r.signals.iter().map(cut).collect(),
+            })
+            .collect();
+        let view_keywords = config
+            .rules
+            .iter()
+            .map(|r| view_list(&r.keywords))
+            .collect();
+        let view_filters = KeywordFilters {
+            max_length: config.filters.max_length,
+            block_before: view_list(&config.filters.block_before),
+            block_after: view_list(&config.filters.block_after),
+            allow_after: view_list(&config.filters.allow_after),
+        };
         Ok(Engine {
             endings: config.endings,
             rules: config.rules,
             patterns: config.patterns,
             responses: config.responses,
+            max_layer: MAX_LAYER,
+            exact,
+            loose,
+            view_endings,
+            view_keywords,
+            view_filters,
         })
+    }
+
+    /// The same engine using layers `1..=max_layer` only (1 = the prototype).
+    pub fn with_max_layer(mut self, max_layer: u8) -> Engine {
+        self.max_layer = max_layer.clamp(1, MAX_LAYER);
+        self
     }
 
     pub fn rules(&self) -> &[Rule] {
         &self.rules
     }
 
-    /// Endings that layer 2 may cut (used from M5).
+    /// Endings that layer 2 cuts, as written in the file.
     pub fn endings(&self) -> &[Vec<u32>] {
         &self.endings
     }
 
     /// The decision with all of its evidence.
     pub fn decide(&self, cps: &[u32]) -> Result<Decision, InvalidInput> {
-        let view = normalize(cps)?;
-        let state = match view.kind {
+        let normalized = normalize(cps)?;
+        let state = match normalized.kind {
             TextKind::Empty => Some((DecisionState::Empty, ReasonCode::Empty)),
             TextKind::FormatOnly => Some((DecisionState::FormatOnly, ReasonCode::FormatOnly)),
             TextKind::Content => None,
         };
+        let text = normalized.text;
         if let Some((state, reason)) = state {
-            return Ok(Decision {
-                kind: view.kind,
-                matching_text: view.text,
-                candidates: Vec::new(),
-                context: Vec::new(),
+            return Ok(decision(
+                normalized.kind,
+                text,
+                Vec::new(),
+                Vec::new(),
+                0,
                 state,
                 reason,
-                selection_basis: None,
-                winner: None,
-            });
+            ));
         }
-        let (candidates, eligible) = collect_content(&view.text, &self.rules, &self.patterns);
-        let context = collect_roles(&view.text, &eligible, &self.rules);
-        let (winner, selection_basis) = select(&candidates, &context);
-        let (state, reason) = content_state(&candidates, winner);
-        Ok(Decision {
-            kind: view.kind,
-            matching_text: view.text,
+        let kind = normalized.kind;
+
+        // Layer 1: the prototype.
+        let layer = ClauseLayer {
+            literals: &self.exact,
+            endings: &[],
+        };
+        let (candidates, eligible, found) =
+            collect_content(&text, &self.rules, layer, &self.patterns);
+        if found || self.max_layer < 2 {
+            let context = collect_roles(&text, &eligible, &self.rules);
+            return Ok(resolved(kind, text, candidates, context, u8::from(found)));
+        }
+
+        // Layer 2: the matching view, endings cut from each clause.
+        let v = view(&text);
+        let layer = ClauseLayer {
+            literals: &self.loose,
+            endings: &self.view_endings,
+        };
+        let (candidates, eligible, found) =
+            collect_content(&v.text, &self.rules, layer, &self.patterns);
+        if found {
+            let context = collect_roles(&v.text, &eligible, &self.rules);
+            let (candidates, context) = to_source(&v, candidates, context);
+            return Ok(resolved(kind, text, candidates, context, 2));
+        }
+        if self.max_layer < 3 {
+            return Ok(resolved(kind, text, Vec::new(), Vec::new(), 0));
+        }
+
+        // Layer 3: keywords behind the filters.
+        let matches = keyword_matches(
+            &v.text,
+            &self.rules,
+            &self.view_keywords,
+            &self.view_filters,
+            &self.view_endings,
+        );
+        let found = !matches.is_empty();
+        let candidates = candidates_from(&matches, &self.rules);
+        let (candidates, _) = to_source(&v, candidates, Vec::new());
+        Ok(resolved(
+            kind,
+            text,
             candidates,
-            context,
-            state,
-            reason,
-            selection_basis,
-            winner,
-        })
+            Vec::new(),
+            if found { 3 } else { 0 },
+        ))
     }
 
     /// Intent, reply text and rule id.
@@ -135,6 +243,71 @@ impl Engine {
     }
 }
 
+/// Spans in view coordinates moved back to the normalized text.
+fn to_source(
+    v: &View,
+    candidates: Vec<Candidate>,
+    context: Vec<ContextEvidence>,
+) -> (Vec<Candidate>, Vec<ContextEvidence>) {
+    let map = |s: Span| v.source_span(s);
+    let candidates = candidates
+        .into_iter()
+        .map(|c| Candidate {
+            spans: c.spans.into_iter().map(map).collect(),
+            ..c
+        })
+        .collect();
+    let context = context
+        .into_iter()
+        .map(|mut c| {
+            c.context_span = map(c.context_span);
+            for role in &mut c.roles {
+                role.span = map(role.span);
+            }
+            c
+        })
+        .collect();
+    (candidates, context)
+}
+
+fn resolved(
+    kind: TextKind,
+    text: Vec<u32>,
+    candidates: Vec<Candidate>,
+    context: Vec<ContextEvidence>,
+    layer: u8,
+) -> Decision {
+    let (winner, selection_basis) = select(&candidates, &context);
+    let (state, reason) = content_state(&candidates, winner);
+    Decision {
+        selection_basis,
+        winner,
+        ..decision(kind, text, candidates, context, layer, state, reason)
+    }
+}
+
+fn decision(
+    kind: TextKind,
+    matching_text: Vec<u32>,
+    candidates: Vec<Candidate>,
+    context: Vec<ContextEvidence>,
+    layer: u8,
+    state: DecisionState,
+    reason: ReasonCode,
+) -> Decision {
+    Decision {
+        kind,
+        matching_text,
+        candidates,
+        context,
+        state,
+        reason,
+        selection_basis: None,
+        winner: None,
+        layer,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,7 +320,7 @@ mod tests {
     #[test]
     fn builtin_rules_file_loads() {
         let engine = Engine::from_json(BUILTIN_RULES_JSON).expect("rules/th.json loads");
-        assert_eq!(engine.rules().len(), 10);
+        assert_eq!(engine.rules().iter().filter(|r| r.layer == 1).count(), 10);
         assert_eq!(engine.patterns.len(), 6);
     }
 

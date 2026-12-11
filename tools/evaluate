@@ -4,6 +4,7 @@
 Usage (Mosu runs or approves every run on the test set):
     python3.14 -B -I tools/evaluate --set ~/Timmy_test/test.jsonl --system prototype \
         --prototype .tools/thai-anti-scam-ai
+    python3.14 -B -I tools/evaluate --set ~/Timmy_test/test.jsonl --system timmy
 
 A file named test.jsonl must match data/test.sha256 or nothing is scored.
 Labels are GREETING, BOT_IDENTITY, BOT_CAPABILITIES, THANKS, FAREWELL, HELP or
@@ -18,6 +19,7 @@ UNKNOWN. Definitions (docs/SPEC.md "ข้อมูลและการวั�
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -43,6 +45,24 @@ def prototype_predictor(prototype_dir):
     return predict
 
 
+def timmy_intents(texts):
+    """Intents from the Rust core (core/examples/classify.rs), in order."""
+    build = subprocess.run(["cargo", "build", "-q", "--release", "--example", "classify"],
+                           cwd=REPO, capture_output=True, text=True)
+    if build.returncode != 0:
+        die("cargo build --example classify failed:\n" + build.stderr)
+    binary = REPO / "target" / "release" / "examples" / "classify"
+    feed = "".join(json.dumps(t, ensure_ascii=False) + "\n" for t in texts)
+    run = subprocess.run([str(binary)], input=feed, capture_output=True, text=True, encoding="utf-8")
+    if run.returncode != 0:
+        die("classify failed")
+    lines = run.stdout.splitlines()
+    if len(lines) != len(texts):
+        die("classify returned the wrong number of lines")
+    intents = [line.split("\t")[0] for line in lines]
+    return ["UNKNOWN" if i == "EMPTY_INPUT" else i for i in intents]
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--set", type=Path, required=True, dest="path")
@@ -59,23 +79,27 @@ def main(argv):
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             die("test.jsonl does not match data/test.sha256")
 
-    if args.system == "prototype":
-        if args.prototype is None:
-            die("--prototype is required for --system prototype")
-        predict = prototype_predictor(args.prototype.expanduser().resolve())
-    else:
-        die("--system timmy needs the Python binding (M7) or a Rust runner (M5): not available yet")
-
-    total = labeled = correct = wrong = not_known = 0
+    rows = []
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             if not line.strip():
                 continue
             row = json.loads(line)
-            label = row.get("intent")
-            if label not in LABELS:
+            if row.get("intent") not in LABELS:
                 die(f"line {n}: missing or invalid intent label")
-            got = predict(row["text"])
+            rows.append(row)
+
+    if args.system == "prototype":
+        if args.prototype is None:
+            die("--prototype is required for --system prototype")
+        predict = prototype_predictor(args.prototype.expanduser().resolve())
+        predictions = [predict(row["text"]) for row in rows]
+    else:
+        predictions = timmy_intents([row["text"] for row in rows])
+
+    total = labeled = correct = wrong = not_known = 0
+    for row, got in zip(rows, predictions):
+            label = row["intent"]
             total += 1
             if label != "UNKNOWN":
                 labeled += 1

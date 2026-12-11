@@ -1261,3 +1261,22 @@
 {"id":"au-485ee6bf3b1b8b52","text":"แมวที่บ้านซนมาก","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-7110ca1b3cb7eef9","text":"ช่วงนี้นอนดึกทุกวัน","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-217dffe26205b1a2","text":"โลกนี้อยู่ยากจริงๆ 555","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-40dde84a71b00c46","text":"ไม่ต้องขอบคุณหรอก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-6c0ed8725f7f7c88","text":"ไม่ได้ขอบคุณนะ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-73287d53d339c331","text":"เขาไม่ขอบคุณผมเลย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-f68a2ac99bea23e8","text":"ไม่เคยได้ยินคำว่าขอบคุณจากเธอ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-1d14a5fd52ec7233","text":"อย่าเพิ่งขอบคุณ ยังไม่เสร็จ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-9ea8fbc3355694d4","text":"ไม่ต้องขอบคุนหรอก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-68a14e28e00f4948","text":"ไม่ได้ขอบใจใครทั้งนั้น","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-e246814dedabb925","text":"ไม่ต้องขอบใจ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-b2aaeef623afaf04","text":"ไม่ต้องขอบพระคุณขนาดนั้น","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-9adff0716f5b27ca","text":"ยังไม่ได้ขอบพระคุณเลย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-d295bd08e84ca165","text":"แม่บอกว่าขอบคุณนะ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-d1ef34540f5b092f","text":"เขาบอกว่าขอบคุณมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-ba5b0f0a88eec688","text":"เพื่อนฝากมาบอกว่าขอบคุณ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-33e558d90407a817","text":"หัวหน้าพูดว่าขอบคุณทุกคน","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-b18ddd25048c4d44","text":"เขาบอกว่าขอบคุนมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-cf30c6b9dc7ae7fc","text":"น้องบอกว่าขอบใจ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-b2736ac92e7484f0","text":"พ่อพูดว่าขอบใจมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-525f3bedfb7a746e","text":"เขาบอกว่าขอบพระคุณ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-4499c699bfaed64f","text":"ลูกค้าพูดว่าขอบพระคุณมากค่ะ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}

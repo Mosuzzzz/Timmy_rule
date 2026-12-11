@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 
 use crate::guards::{ContextPattern, Scope, compile};
+use crate::keywords::KeywordFilters;
 use crate::response::{REQUIRED, ResponseKey, Responses, parse_key};
 use crate::rules::{Intent, Rule};
 use crate::text::{TextKind, code_points, normalize, strip, validate};
@@ -28,7 +29,11 @@ pub enum ConfigErrorKind {
     DuplicateRuleId,
     InvalidIntent,
     InvalidSpecificity,
+    InvalidLayer,
     NoPhrases,
+    /// A rule has keywords but the file has no `keyword_filters`.
+    MissingKeywordFilters,
+    InvalidKeywordFilters,
     InvalidScope,
     InvalidPattern,
     PatternWithoutEvidenceGroup,
@@ -52,7 +57,10 @@ impl ConfigErrorKind {
             Self::DuplicateRuleId => "duplicate_rule_id",
             Self::InvalidIntent => "invalid_intent",
             Self::InvalidSpecificity => "invalid_specificity",
+            Self::InvalidLayer => "invalid_layer",
             Self::NoPhrases => "no_phrases",
+            Self::MissingKeywordFilters => "missing_keyword_filters",
+            Self::InvalidKeywordFilters => "invalid_keyword_filters",
             Self::InvalidScope => "invalid_scope",
             Self::InvalidPattern => "invalid_pattern",
             Self::PatternWithoutEvidenceGroup => "pattern_without_evidence_group",
@@ -109,7 +117,25 @@ struct RawFile {
     endings: Vec<String>,
     rules: Vec<RawRule>,
     context_patterns: Vec<RawPattern>,
+    #[serde(default)]
+    keyword_filters: Option<RawFilters>,
     responses: RawResponses,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFilters {
+    max_length: i64,
+    #[serde(default)]
+    block_before: Vec<String>,
+    #[serde(default)]
+    block_after: Vec<String>,
+    #[serde(default)]
+    allow_after: Vec<String>,
+}
+
+fn one() -> i64 {
+    1
 }
 
 #[derive(Deserialize)]
@@ -119,6 +145,8 @@ struct RawRule {
     intent: String,
     priority: i64,
     specificity: i64,
+    #[serde(default = "one")]
+    layer: i64,
     phrases: Vec<String>,
     #[serde(default)]
     signals: Vec<String>,
@@ -163,6 +191,7 @@ pub(crate) struct Config {
     pub(crate) endings: Vec<Vec<u32>>,
     pub(crate) rules: Vec<Rule>,
     pub(crate) patterns: Vec<ContextPattern>,
+    pub(crate) filters: KeywordFilters,
     pub(crate) responses: Responses,
 }
 
@@ -195,12 +224,45 @@ pub(crate) fn load(text: &str) -> Result<Config, ConfigError> {
         .enumerate()
         .map(|(n, p)| check_pattern(p, &format!("context_patterns[{n}]")))
         .collect::<Result<Vec<_>, _>>()?;
+    let filters = match raw.keyword_filters {
+        Some(f) => check_filters(&f)?,
+        None => {
+            if let Some(n) = rules.iter().position(|r| !r.keywords.is_empty()) {
+                return Err(err(
+                    ConfigErrorKind::MissingKeywordFilters,
+                    format!("rules[{n}].keywords"),
+                    "keywords need keyword_filters",
+                ));
+            }
+            KeywordFilters::default()
+        }
+    };
     let responses = check_responses(raw.responses)?;
     Ok(Config {
         endings,
         rules,
         patterns,
+        filters,
         responses,
+    })
+}
+
+fn check_filters(f: &RawFilters) -> Result<KeywordFilters, ConfigError> {
+    let max_length = usize::try_from(f.max_length)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| {
+            err(
+                ConfigErrorKind::InvalidKeywordFilters,
+                "keyword_filters.max_length",
+                format!("{} is not a positive length", f.max_length),
+            )
+        })?;
+    Ok(KeywordFilters {
+        max_length,
+        block_before: literal_list(&f.block_before, "keyword_filters.block_before")?,
+        block_after: literal_list(&f.block_after, "keyword_filters.block_after")?,
+        allow_after: literal_list(&f.allow_after, "keyword_filters.allow_after")?,
     })
 }
 
@@ -276,6 +338,16 @@ fn check_rule(r: &RawRule, at: &str) -> Result<Rule, ConfigError> {
                 format!("{} is not 0, 1 or 2", r.specificity),
             )
         })?;
+    let layer = u8::try_from(r.layer)
+        .ok()
+        .filter(|l| matches!(l, 1 | 2))
+        .ok_or_else(|| {
+            err(
+                ConfigErrorKind::InvalidLayer,
+                format!("{at}.layer"),
+                format!("{} is not 1 or 2", r.layer),
+            )
+        })?;
     if r.phrases.is_empty() {
         return Err(err(
             ConfigErrorKind::NoPhrases,
@@ -288,6 +360,7 @@ fn check_rule(r: &RawRule, at: &str) -> Result<Rule, ConfigError> {
         intent,
         priority: r.priority,
         specificity,
+        layer,
         phrases: literal_list(&r.phrases, &format!("{at}.phrases"))?,
         signals: literal_list(&r.signals, &format!("{at}.signals"))?,
         keywords: literal_list(&r.keywords, &format!("{at}.keywords"))?,

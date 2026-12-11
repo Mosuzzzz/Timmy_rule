@@ -54,21 +54,21 @@ pub struct Rule {
     pub priority: i64,
     /// 0, 1 or 2; higher wins within an intent at equal priority.
     pub specificity: u8,
+    /// 1: phrases also match exactly in layer 1 (the prototype's rules).
+    /// 2: phrases match only in the layer-2 view (rules added from M5).
+    pub layer: u8,
     /// Literals that must equal a whole clause.
     pub phrases: Vec<Vec<u32>>,
     /// Literals that count only as the evidence captured by a context pattern.
     pub signals: Vec<Vec<u32>>,
-    /// Safe keywords found anywhere in a clause (layer 3). Loaded and checked
-    /// since M4; matching uses them from M5.
+    /// Safe keywords found anywhere in the text (layer 3), subject to the
+    /// file's keyword filters.
     pub keywords: Vec<Vec<u32>>,
 }
 
-impl Rule {
-    pub(crate) fn has_phrase(&self, clause: &[u32]) -> bool {
-        self.phrases.iter().any(|p| p == clause)
-    }
-
-    pub(crate) fn has_signal(&self, clause: &[u32]) -> bool {
-        self.signals.iter().any(|p| p == clause)
-    }
+/// The literals one layer compares against, per rule (same order as rules).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Literals {
+    pub(crate) phrases: Vec<Vec<u32>>,
+    pub(crate) signals: Vec<Vec<u32>>,
 }
