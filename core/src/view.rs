@@ -8,6 +8,7 @@ use crate::candidates::Span;
 
 const LAUGH: u32 = '5' as u32;
 const PLUS: u32 = '+' as u32;
+const SPACE: u32 = 0x20;
 /// Three or more of the same code point collapse to one.
 const REPEAT_RUN: usize = 3;
 
@@ -40,6 +41,11 @@ impl View {
     }
 }
 
+/// ก–ฮ: a run of two of these ending a word is one ("บ้างง", "เลยย").
+fn is_thai_consonant(cp: u32) -> bool {
+    (0x0E01..=0x0E2E).contains(&cp)
+}
+
 fn is_digit(cp: u32) -> bool {
     // ASCII and Thai digits keep their repeats: 1000, ๑๐๐.
     matches!(cp, 0x30..=0x39 | 0x0E50..=0x0E59)
@@ -54,8 +60,9 @@ fn lower(cp: u32) -> u32 {
     }
 }
 
-/// Lowercase A–Z, laughter (`555`, `55555+`) as the unit `555`, and runs of
-/// three or more of the same non-digit code point as one.
+/// Lowercase A–Z, laughter (`555`, `55555+`) as the unit `555`, runs of
+/// three or more of the same non-digit code point as one, and two of the
+/// same Thai consonant ending a word (before a space or the end) as one.
 pub(crate) fn view(text: &[u32]) -> View {
     let mut out = View {
         text: Vec::with_capacity(text.len()),
@@ -76,7 +83,11 @@ pub(crate) fn view(text: &[u32]) -> View {
                 out.text.push(LAUGH);
                 out.source.push((i, end));
             }
-        } else if end - i >= REPEAT_RUN && !is_digit(cp) {
+        } else if (end - i >= REPEAT_RUN && !is_digit(cp))
+            || (end - i == 2
+                && is_thai_consonant(cp)
+                && text.get(end).is_none_or(|&next| next == SPACE))
+        {
             out.text.push(cp);
             out.source.push((i, end));
         } else {
@@ -142,6 +153,19 @@ mod tests {
         assert_eq!(shown("5555555+++"), "555");
         assert_eq!(shown("ฮ่าๆๆๆ"), "ฮ่าๆ");
         assert_eq!(shown("ÄÄÄ"), "Ä", "non-ASCII letters keep their case");
+    }
+
+    #[test]
+    fn a_doubled_thai_consonant_ending_a_word_is_one() {
+        assert_eq!(shown("เป็นไงบ้างง"), "เป็นไงบ้าง");
+        assert_eq!(shown("อยู่ป่าวว"), "อยู่ป่าว");
+        assert_eq!(shown("ช่วยได้เยอะเลยย ครับ"), "ช่วยได้เยอะเลย ครับ");
+        assert_eq!(shown("บ๊ายบายย"), "บ๊ายบาย");
+        // Not inside a word, not vowels or marks, not Latin or digits.
+        assert_eq!(shown("ธรรมดา"), "ธรรมดา");
+        assert_eq!(shown("ค่าา"), "ค่าา");
+        assert_eq!(shown("ดีๆ ๆ"), "ดีๆ ๆ");
+        assert_eq!(shown("all 1100 ๑๑"), "all 1100 ๑๑");
     }
 
     #[test]

@@ -194,3 +194,50 @@ fn guarded_layer_one_evidence_stops_the_search() {
     let d = loose.decide_str("ไม่ได้ขอบคุณ").expect("valid");
     assert_eq!((d.intent(), d.layer), (Intent::Thanks, 3));
 }
+
+/// Wordings the dev set showed Tim missing (11 Dec 2569), and look-alikes
+/// that must stay as they are. Written before the rules.
+#[test]
+fn more_chat_wordings() {
+    let name = |text: &str| intent(text).as_str().to_owned();
+    for (text, want) in [
+        ("อยู่ป่าวว", "GREETING"),
+        ("มีใครอยู่มั้ย", "GREETING"),
+        ("ว่าไงเพื่อน", "GREETING"),
+        ("ไงแกกก", "GREETING"),
+        ("หวัดดีตอนดึก 555", "GREETING"),
+        ("ไม่ได้คุยกันนานเลย สบายดีไหม", "HOW_ARE_YOU"),
+        ("เป็นไงบ้างง", "HOW_ARE_YOU"),
+        ("เป็น AI ใช่ปะ", "BOT_IDENTITY"),
+        ("เป็นมนุษย์ป่าว 555", "BOT_IDENTITY"),
+        ("ใครสร้างแกมา", "BOT_IDENTITY"),
+        ("ช่วยแปลภาษาได้มั้ย", "BOT_CAPABILITIES"),
+        ("คุยภาษาอังกฤษได้ป่าว", "BOT_CAPABILITIES"),
+        ("เขียนโค้ดเป็นปะ", "BOT_CAPABILITIES"),
+        ("ซึ้งใจมากก", "THANKS"),
+        ("ขอบใจหลายๆ เด้อ", "THANKS"),
+        ("Thx มากๆ", "THANKS"),
+        ("ช่วยได้เยอะเลยย", "THANKS"),
+        ("ใจดีมากกก", "PRAISE"),
+        ("บ๊ายบายย", "FAREWELL"),
+        ("ออกจากแชทละนะ", "FAREWELL"),
+        ("หนีไปนอนดีกว่าาา ฝันดีเด้อ", "FAREWELL"),
+        ("ทำยังไงดีอะ", "HELP"),
+        ("ช่วยคิดหน่อยดิ", "HELP"),
+    ] {
+        assert_eq!(name(text), want, "{text}");
+    }
+    for text in [
+        // Asking about someone else, or a specific task (labeling rule 3).
+        "เพื่อนเป็นมนุษย์ป่าว",
+        "เขาแปลภาษาได้มั้ย",
+        "ช่วยตรวจงานให้ที",
+        "แม่ใจดีมาก",
+        "หนังเรื่องนี้ซึ้งใจมาก",
+        "ว่าไงนะ เมื่อกี้ไม่ได้ยิน",
+        // A doubled consonant inside a word is not cut.
+        "ธรรมดา",
+    ] {
+        assert_eq!(name(text), "UNKNOWN", "{text}");
+    }
+}

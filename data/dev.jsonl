@@ -1175,7 +1175,7 @@
 {"id":"au-7c545133a7b67ce3","text":"ไงแกกก","source":"authored","intent":"GREETING","about_name":false}
 {"id":"au-aac817b4ae1f5e54","text":"Hello kub","source":"authored","intent":"GREETING","about_name":false}
 {"id":"au-2fdcdf31610525a4","text":"ทักค้าบบบ","source":"authored","intent":"GREETING","about_name":false}
-{"id":"au-b6727b0ba8afdb3f","text":"เป็นไงบ้างง","source":"authored","intent":"GREETING","about_name":false}
+{"id":"au-b6727b0ba8afdb3f","text":"เป็นไงบ้างง","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
 {"id":"au-71b86bfc93095831","text":"หวัดดีทุกคนนน","source":"authored","intent":"GREETING","about_name":false}
 {"id":"au-c3e928d37c0a788a","text":"แกเป็นใครอะ","source":"authored","intent":"BOT_IDENTITY","about_name":false}
 {"id":"au-3c0c2ca58780194c","text":"นี่บอตหรือคนตอบ","source":"authored","intent":"BOT_IDENTITY","about_name":false}
@@ -1204,7 +1204,7 @@
 {"id":"au-9fac411fc4a150fe","text":"ทำรูปภาพได้ไหม","source":"authored","intent":"BOT_CAPABILITIES","about_name":false}
 {"id":"au-1311b2a5cf35e88c","text":"ขอบคุณมากค้าบ","source":"authored","intent":"THANKS","about_name":false}
 {"id":"au-e2d39ecaa2def083","text":"แต๊งกิ้วว","source":"authored","intent":"THANKS","about_name":false}
-{"id":"au-fe719e28137de345","text":"ใจดีมากกก","source":"authored","intent":"THANKS","about_name":false}
+{"id":"au-fe719e28137de345","text":"ใจดีมากกก","source":"authored","intent":"PRAISE","about_name":false}
 {"id":"au-c8cb6e537a57e159","text":"ขอบใจนะเพื่อน","source":"authored","intent":"THANKS","about_name":false}
 {"id":"au-5e13891b1684ce70","text":"โอเคเลย ขอบคุณๆ","source":"authored","intent":"THANKS","about_name":false}
 {"id":"au-dda26b973c426f89","text":"ช่วยได้เยอะเลยย","source":"authored","intent":"THANKS","about_name":false}
@@ -1231,17 +1231,17 @@
 {"id":"au-8e3cdf39a88af38f","text":"ช่วยหน่อยดิ","source":"authored","intent":"HELP","about_name":false}
 {"id":"au-22305b77b338348e","text":"มีเรื่องให้ช่วยหน่อย","source":"authored","intent":"HELP","about_name":false}
 {"id":"au-6ec5c0773630bbab","text":"ทำยังไงดีอะ","source":"authored","intent":"HELP","about_name":false}
-{"id":"au-6802b7fa2921811b","text":"ช่วยดูอันนี้ให้ที","source":"authored","intent":"HELP","about_name":false}
-{"id":"au-87b73f3560ca56ad","text":"อธิบายให้เข้าใจง่ายๆ หน่อย","source":"authored","intent":"HELP","about_name":false}
+{"id":"au-6802b7fa2921811b","text":"ช่วยดูอันนี้ให้ที","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-87b73f3560ca56ad","text":"อธิบายให้เข้าใจง่ายๆ หน่อย","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-ee3c66e6738b336a","text":"งงมาก ทำไม่เป็นเลย","source":"authored","intent":"HELP","about_name":false}
 {"id":"au-c325a50d7f462135","text":"ขอคำแนะนำหน่อย","source":"authored","intent":"HELP","about_name":false}
 {"id":"au-038f9b596ee3d959","text":"ช่วยคิดหน่อยดิ","source":"authored","intent":"HELP","about_name":false}
-{"id":"au-f7ec3ea0814b2104","text":"แก้ปัญหานี้ยังไง","source":"authored","intent":"HELP","about_name":false}
+{"id":"au-f7ec3ea0814b2104","text":"แก้ปัญหานี้ยังไง","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-aa0d7d3f764b784f","text":"ช่วยสอนหน่อยได้ปะ","source":"authored","intent":"HELP","about_name":false}
 {"id":"au-9b3b6aa2bcffc0ae","text":"ขอวิธีทำหน่อย","source":"authored","intent":"HELP","about_name":false}
-{"id":"au-2a7e8788a7632d73","text":"ช่วยตรวจงานให้ที","source":"authored","intent":"HELP","about_name":false}
+{"id":"au-2a7e8788a7632d73","text":"ช่วยตรวจงานให้ที","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-bfc59c69b68b9605","text":"ทำไม่ถูกเลยอะ","source":"authored","intent":"HELP","about_name":false}
-{"id":"au-88e928122b8162d9","text":"ช่วยหาคำตอบให้หน่อย","source":"authored","intent":"HELP","about_name":false}
+{"id":"au-88e928122b8162d9","text":"ช่วยหาคำตอบให้หน่อย","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-45e330ee46b21639","text":"มีวิธีแก้มั้ย","source":"authored","intent":"HELP","about_name":false}
 {"id":"au-a8c77126c67a9515","text":"วันนี้อากาศร้อนชิบหาย","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-171d9edf80abdfca","text":"เมื่อคืนแทบไม่ได้นอน","source":"authored","intent":"UNKNOWN","about_name":false}
@@ -1513,3 +1513,12 @@
 {"id":"au-bcc72b29b6a5297f","text":"สบายดีไหม กินข้าวยัง","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-e6b2261cfb931728","text":"สวัสดีครับ ไม่เหนื่อยเลย","source":"authored","intent":"GREETING","about_name":false}
 {"id":"au-8e120aecd3c2516f","text":"ขอบคุณครับ แม่บอกว่าเหนื่อย","source":"authored","intent":"THANKS","about_name":false}
+{"id":"au-70b3ff3b8916cfd7","text":"เพื่อนเป็นมนุษย์ป่าว","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-1f2f7e54e304e2e5","text":"เขาแปลภาษาได้มั้ย","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-9c8b656e21470c1a","text":"แม่ใจดีมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-983f465fea0a9386","text":"หนังเรื่องนี้ซึ้งใจมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-d81fe338b18bc861","text":"ว่าไงนะ เมื่อกี้ไม่ได้ยิน","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-c045bdb07a3c5f15","text":"ธรรมดา","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-5a2c0d2e72685d66","text":"เขาเป็น AI ใช่ปะ","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-b73af9b8804c893d","text":"ไม่ได้ช่วยได้เยอะเลย","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-5f10e97308851b3a","text":"ฝันดีของเขาคือการเป็นหมอ","source":"authored","intent":"UNKNOWN","about_name":false}
