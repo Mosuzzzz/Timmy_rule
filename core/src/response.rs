@@ -1,58 +1,87 @@
-//! Tim's replies, one per intent/path.
+//! Tim's replies, loaded from `rules/th.json` (`responses`).
 //!
-//! These are the first replies in docs/SPEC.md ("Intent และคำตอบของรุ่นแรก").
-//! M4 moves them to `rules/th.json`; M6 adds multiple replies and `{name}`.
-//! The prototype's own wording is not used: layer-1 parity is checked on the
-//! intent/path pair, not on the reply text.
+//! Each intent/path has one or more replies; `/named` lists hold the replies
+//! that use `{name}` (M6). Until M6 the engine uses the first plain reply.
 
 use crate::resolver::Path;
 use crate::rules::Intent;
 
-/// Every intent/path pair a decision can produce, in the prototype's
-/// `_REQUIRED_TEMPLATES`, with Tim's reply.
-pub(crate) const RESPONSES: [(Intent, Path, &str); 11] = [
-    (Intent::Greeting, Path::Matched, "สวัสดีครับ ยินดีที่ได้คุยด้วยครับ"),
-    (
-        Intent::BotIdentity,
-        Path::Matched,
-        "ผมชื่อ Tim เป็นผู้ช่วยคุยภาษาไทย ทำงานในเครื่องของคุณครับ",
-    ),
-    (
-        Intent::BotCapabilities,
-        Path::Matched,
-        "ตอนนี้ผมทักทาย แนะนำตัว จำชื่อของคุณ และคุยภาษาไทยพื้นฐานได้ครับ",
-    ),
-    (Intent::Thanks, Path::Matched, "ยินดีครับ"),
-    (Intent::Farewell, Path::Matched, "แล้วพบกันใหม่ครับ"),
-    (Intent::Help, Path::Matched, "อยากให้ผมช่วยเรื่องอะไรครับ?"),
-    (
-        Intent::Unknown,
-        Path::Matched,
-        "ผมยังตอบเรื่องนี้ไม่ได้ครับ ลองบอกได้ไหมว่าต้องการให้ช่วยเรื่องอะไร",
-    ),
-    (
-        Intent::Unknown,
-        Path::NoMatch,
-        "ผมยังตอบเรื่องนี้ไม่ได้ครับ ลองถามอีกแบบหรือเล่าเพิ่มเติมได้ไหมครับ?",
-    ),
-    (
-        Intent::Unknown,
-        Path::Ambiguity,
-        "อยากให้ผมตอบเรื่องไหนก่อนครับ?",
-    ),
-    (
-        Intent::Unknown,
-        Path::FormatOnly,
-        "ข้อความนี้ยังตีความไม่ได้ครับ กรุณาพิมพ์รายละเอียดเพิ่มเติมครับ",
-    ),
-    (Intent::EmptyInput, Path::Empty, "กรุณาพิมพ์ข้อความก่อนครับ"),
+/// Every intent/path pair a decision can produce (the prototype's
+/// `_REQUIRED_TEMPLATES`); each needs a reply list.
+pub(crate) const REQUIRED: [(Intent, Path); 11] = [
+    (Intent::Greeting, Path::Matched),
+    (Intent::BotIdentity, Path::Matched),
+    (Intent::BotCapabilities, Path::Matched),
+    (Intent::Thanks, Path::Matched),
+    (Intent::Farewell, Path::Matched),
+    (Intent::Help, Path::Matched),
+    (Intent::Unknown, Path::Matched),
+    (Intent::Unknown, Path::NoMatch),
+    (Intent::Unknown, Path::Ambiguity),
+    (Intent::Unknown, Path::FormatOnly),
+    (Intent::EmptyInput, Path::Empty),
 ];
 
-pub(crate) fn response_for(intent: Intent, path: Path) -> Option<&'static str> {
-    RESPONSES
+/// Where a reply list is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ResponseKey {
+    pub(crate) intent: Intent,
+    pub(crate) path: Path,
+    /// A `/named` list: replies that contain `{name}`.
+    pub(crate) named: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Responses {
+    lists: Vec<(ResponseKey, Vec<String>)>,
+}
+
+impl Responses {
+    pub(crate) fn new(lists: Vec<(ResponseKey, Vec<String>)>) -> Responses {
+        Responses { lists }
+    }
+
+    pub(crate) fn list(&self, key: ResponseKey) -> Option<&[String]> {
+        self.lists
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, list)| list.as_slice())
+    }
+
+    /// The first plain reply for an intent/path.
+    pub(crate) fn first(&self, intent: Intent, path: Path) -> Option<&str> {
+        let key = ResponseKey {
+            intent,
+            path,
+            named: false,
+        };
+        self.list(key)?.first().map(String::as_str)
+    }
+}
+
+/// Parse a `responses` key: `INTENT/path` or `INTENT/path/named`, where the
+/// intent/path pair is one a decision can produce.
+pub(crate) fn parse_key(key: &str) -> Option<ResponseKey> {
+    let mut parts = key.split('/');
+    let intent = Intent::from_name(parts.next()?)?;
+    let path_name = parts.next()?;
+    let path = REQUIRED
         .iter()
-        .find(|&&(i, p, _)| i == intent && p == path)
-        .map(|&(_, _, text)| text)
+        .map(|&(_, p)| p)
+        .find(|p| p.as_str() == path_name)?;
+    let named = match parts.next() {
+        None => false,
+        Some("named") => true,
+        Some(_) => return None,
+    };
+    if parts.next().is_some() || !REQUIRED.contains(&(intent, path)) {
+        return None;
+    }
+    Some(ResponseKey {
+        intent,
+        path,
+        named,
+    })
 }
 
 #[cfg(test)]
@@ -60,20 +89,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_pair_is_unique_and_nonblank() {
-        for (n, &(intent, path, text)) in RESPONSES.iter().enumerate() {
-            assert!(!text.trim().is_empty());
-            assert!(
-                RESPONSES[n + 1..]
-                    .iter()
-                    .all(|&(i, p, _)| (i, p) != (intent, path))
+    fn keys_parse_only_for_reachable_pairs() {
+        for (intent, path) in REQUIRED {
+            let key = format!("{}/{}", intent.as_str(), path.as_str());
+            let parsed = parse_key(&key).expect("required key parses");
+            assert_eq!(
+                (parsed.intent, parsed.path, parsed.named),
+                (intent, path, false)
             );
+            assert!(parse_key(&format!("{key}/named")).is_some_and(|k| k.named));
+            assert!(parse_key(&format!("{key}/other")).is_none());
+            assert!(parse_key(&format!("{key}/named/x")).is_none());
         }
-        // Every rule intent has a matched reply.
-        for intent in Intent::ALL {
-            if intent != Intent::EmptyInput {
-                assert!(response_for(intent, Path::Matched).is_some());
-            }
+        for bad in [
+            "",
+            "GREETING",
+            "GREETING/",
+            "GREETING/no_match",
+            "greeting/matched",
+            "EMPTY_INPUT/matched",
+            "HELLO/matched",
+            "UNKNOWN/empty",
+        ] {
+            assert!(parse_key(bad).is_none(), "{bad}");
         }
     }
 }

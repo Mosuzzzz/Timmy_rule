@@ -1,11 +1,18 @@
 //! The engine: normalize, match, guard, collect, resolve and reply.
 
 use crate::candidates::{collect_content, collect_roles};
-use crate::guards::{ContextPattern, builtin_patterns};
+use crate::config::{ConfigError, load};
+use crate::guards::ContextPattern;
 use crate::resolver::{Decision, DecisionState, Path, ReasonCode, content_state, select};
-use crate::response::response_for;
-use crate::rules::{Intent, Rule, builtin_rules};
+use crate::response::Responses;
+use crate::rules::{Intent, Rule};
 use crate::text::{InvalidInput, TextKind, code_points, normalize};
+
+/// `rules/th.json`, embedded at compile time.
+pub const BUILTIN_RULES_JSON: &str = include_str!("../../rules/th.json");
+
+/// Said when a reply list is missing, which a checked file never allows.
+const LAST_RESORT_REPLY: &str = "ผมยังตอบเรื่องนี้ไม่ได้ครับ";
 
 /// A reply: the intent, Tim's text, and the rule that decided it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,23 +27,44 @@ pub struct Reply {
 /// engine can serve many threads.
 #[derive(Debug, Clone)]
 pub struct Engine {
+    endings: Vec<Vec<u32>>,
     rules: Vec<Rule>,
     patterns: Vec<ContextPattern>,
+    responses: Responses,
 }
 
 impl Engine {
-    /// The built-in rules (layer 1, ported from the prototype).
+    /// The embedded `rules/th.json`.
     pub fn builtin() -> Engine {
-        // The built-in patterns are constants covered by unit tests, not user
-        // data, so they always compile; an empty list keeps this panic-free.
-        Engine {
-            rules: builtin_rules(),
-            patterns: builtin_patterns().unwrap_or_default(),
-        }
+        // The embedded file is checked by unit tests, so it always loads; an
+        // engine without rules keeps this panic-free if it ever did not.
+        Engine::from_json(BUILTIN_RULES_JSON).unwrap_or_else(|_| Engine {
+            endings: Vec::new(),
+            rules: Vec::new(),
+            patterns: Vec::new(),
+            responses: Responses::default(),
+        })
+    }
+
+    /// An engine from the text of a rules file; refused whole if any field
+    /// fails its check.
+    pub fn from_json(text: &str) -> Result<Engine, ConfigError> {
+        let config = load(text)?;
+        Ok(Engine {
+            endings: config.endings,
+            rules: config.rules,
+            patterns: config.patterns,
+            responses: config.responses,
+        })
     }
 
     pub fn rules(&self) -> &[Rule] {
         &self.rules
+    }
+
+    /// Endings that layer 2 may cut (used from M5).
+    pub fn endings(&self) -> &[Vec<u32>] {
+        &self.endings
     }
 
     /// The decision with all of its evidence.
@@ -82,7 +110,7 @@ impl Engine {
         let path = decision.path();
         Ok(Reply {
             intent,
-            response: reply_text(intent, path).to_owned(),
+            response: self.reply_text(intent, path).to_owned(),
             rule_id: decision.rule_id().map(str::to_owned),
         })
     }
@@ -96,20 +124,20 @@ impl Engine {
     pub fn process_str(&self, text: &str) -> Result<Reply, InvalidInput> {
         self.process(&code_points(text))
     }
-}
 
-/// Every intent/path a decision can produce has a reply (unit-tested); the
-/// no-match reply is the panic-free fallback.
-fn reply_text(intent: Intent, path: Path) -> &'static str {
-    response_for(intent, path)
-        .or_else(|| response_for(Intent::Unknown, Path::NoMatch))
-        .unwrap_or("ผมยังตอบเรื่องนี้ไม่ได้ครับ")
+    /// The loader requires a reply for every intent/path a decision can
+    /// produce; the fallbacks keep this panic-free regardless.
+    fn reply_text(&self, intent: Intent, path: Path) -> &str {
+        self.responses
+            .first(intent, path)
+            .or_else(|| self.responses.first(Intent::Unknown, Path::NoMatch))
+            .unwrap_or(LAST_RESORT_REPLY)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::guards::builtin_patterns;
     use crate::resolver::SelectionBasis;
 
     fn reply(text: &str) -> Reply {
@@ -117,8 +145,10 @@ mod tests {
     }
 
     #[test]
-    fn builtin_patterns_compile() {
-        assert_eq!(builtin_patterns().expect("compile").len(), 6);
+    fn builtin_rules_file_loads() {
+        let engine = Engine::from_json(BUILTIN_RULES_JSON).expect("rules/th.json loads");
+        assert_eq!(engine.rules().len(), 10);
+        assert_eq!(engine.patterns.len(), 6);
     }
 
     #[test]
@@ -155,7 +185,7 @@ mod tests {
                     _ => intent == Intent::Unknown,
                 };
                 assert_eq!(
-                    response_for(intent, path).is_some(),
+                    Engine::builtin().responses.first(intent, path).is_some(),
                     reachable,
                     "{intent:?}/{path:?}"
                 );

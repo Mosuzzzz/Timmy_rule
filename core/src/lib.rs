@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod candidates;
+mod config;
 mod engine;
 mod guards;
 mod matching;
@@ -24,7 +25,8 @@ pub use unicode_tables::UNICODE_VERSION;
 pub use candidates::{
     Candidate, ContextEvidence, EvidenceRole, EvidenceSource, RoleEvidence, Span,
 };
-pub use engine::{Engine, Reply};
+pub use config::{ConfigError, ConfigErrorKind, RULES_FORMAT};
+pub use engine::{BUILTIN_RULES_JSON, Engine, Reply};
 pub use guards::Scope;
 pub use resolver::{Decision, DecisionState, Path, ReasonCode, SelectionBasis};
 pub use rules::{Intent, Rule};
