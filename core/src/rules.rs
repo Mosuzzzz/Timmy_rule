@@ -1,9 +1,12 @@
 //! Intents and rules. The rule content lives in `rules/th.json` and is
 //! checked by `config`.
 
-/// The eight V0.1 intents, then the small-talk intents (M8, first set
-/// chosen 11 Dec 2569).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+use std::sync::Arc;
+
+/// The prototype's eight intents, which the code knows by name, and intents
+/// a rules file declares in `intents` (the small talk of M8, or anyone's own
+/// topics), which only the data knows.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Intent {
     Greeting,
     BotIdentity,
@@ -13,21 +16,16 @@ pub enum Intent {
     Help,
     Unknown,
     EmptyInput,
-    HowAreYou,
-    EatenYet,
-    Acknowledge,
-    Laugh,
-    FeelTired,
-    FeelSleepy,
-    FeelBored,
-    FeelSad,
-    FeelHappy,
-    Praise,
-    Complaint,
+    /// Declared in a rules file; the name passed [`Intent::is_custom_name`].
+    Custom(Arc<str>),
 }
 
+/// Longest name a rules file may declare.
+pub const MAX_INTENT_NAME: usize = 48;
+
 impl Intent {
-    pub const ALL: [Intent; 19] = [
+    /// The intents the code knows.
+    pub const BUILTIN: [Intent; 8] = [
         Self::Greeting,
         Self::BotIdentity,
         Self::BotCapabilities,
@@ -36,20 +34,9 @@ impl Intent {
         Self::Help,
         Self::Unknown,
         Self::EmptyInput,
-        Self::HowAreYou,
-        Self::EatenYet,
-        Self::Acknowledge,
-        Self::Laugh,
-        Self::FeelTired,
-        Self::FeelSleepy,
-        Self::FeelBored,
-        Self::FeelSad,
-        Self::FeelHappy,
-        Self::Praise,
-        Self::Complaint,
     ];
 
-    pub fn as_str(self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             Self::Greeting => "GREETING",
             Self::BotIdentity => "BOT_IDENTITY",
@@ -59,23 +46,32 @@ impl Intent {
             Self::Help => "HELP",
             Self::Unknown => "UNKNOWN",
             Self::EmptyInput => "EMPTY_INPUT",
-            Self::HowAreYou => "HOW_ARE_YOU",
-            Self::EatenYet => "EATEN_YET",
-            Self::Acknowledge => "ACKNOWLEDGE",
-            Self::Laugh => "LAUGH",
-            Self::FeelTired => "FEEL_TIRED",
-            Self::FeelSleepy => "FEEL_SLEEPY",
-            Self::FeelBored => "FEEL_BORED",
-            Self::FeelSad => "FEEL_SAD",
-            Self::FeelHappy => "FEEL_HAPPY",
-            Self::Praise => "PRAISE",
-            Self::Complaint => "COMPLAINT",
+            Self::Custom(name) => name,
         }
     }
 
-    /// The intent named `name`, as `as_str` spells it.
+    /// The built-in intent named `name`, as `as_str` spells it. Declared
+    /// intents are found with `Engine::intent`.
     pub fn from_name(name: &str) -> Option<Intent> {
-        Self::ALL.into_iter().find(|i| i.as_str() == name)
+        Self::BUILTIN.into_iter().find(|i| i.as_str() == name)
+    }
+
+    /// Whether a rules file may declare `name`: `[A-Z][A-Z0-9_]*`, at most
+    /// `MAX_INTENT_NAME` long, and not a built-in name or `SESSION` (the
+    /// prefix of the session's reply keys).
+    pub fn is_custom_name(name: &str) -> bool {
+        let mut chars = name.chars();
+        name.len() <= MAX_INTENT_NAME
+            && chars.next().is_some_and(|c| c.is_ascii_uppercase())
+            && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+            && name != "SESSION"
+            && Self::from_name(name).is_none()
+    }
+
+    /// Never the winning topic of a rule-declared courtesy, a courtesy
+    /// itself, or a declared name.
+    pub(crate) fn is_reserved(&self) -> bool {
+        matches!(self, Self::Unknown | Self::EmptyInput)
     }
 }
 

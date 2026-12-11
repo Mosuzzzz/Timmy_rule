@@ -123,7 +123,7 @@ pub(crate) fn candidates_from(eligible: &[Match], rules: &[Rule]) -> Vec<Candida
         .into_values()
         .map(|(i, spans)| Candidate {
             rule_id: rules[i].id.clone(),
-            intent: rules[i].intent,
+            intent: rules[i].intent.clone(),
             priority: rules[i].priority,
             specificity: rules[i].specificity,
             spans: spans.into_iter().collect(),

@@ -6,7 +6,7 @@
 //! reported probes; `understanding.rs` checks it has no wrong answers.
 
 use serde_json::Value;
-use timmy_rule::{BUILTIN_RULES_JSON, Engine, Intent, new_session, transition_str};
+use timmy_rule::{BUILTIN_RULES_JSON, Engine, new_session, transition_str};
 
 const SMALL_TALK: [&str; 11] = [
     "HOW_ARE_YOU",
@@ -23,17 +23,18 @@ const SMALL_TALK: [&str; 11] = [
 ];
 
 fn intent(text: &str) -> &'static str {
-    Engine::builtin()
-        .decide_str(text)
-        .expect("valid")
-        .intent()
-        .as_str()
+    let d = Engine::builtin().decide_str(text).expect("valid");
+    // Intent names are owned by the engine; the tables compare `&'static str`.
+    Box::leak(d.intent().as_str().to_owned().into_boxed_str())
 }
 
 #[test]
 fn small_talk_intents_exist() {
     for name in SMALL_TALK {
-        let i = Intent::from_name(name).unwrap_or_else(|| panic!("{name}"));
+        // Declared in rules/th.json since anyone's topics may be (custom_rules.rs).
+        let i = Engine::builtin()
+            .intent(name)
+            .unwrap_or_else(|| panic!("{name}"));
         assert_eq!(i.as_str(), name);
     }
 }

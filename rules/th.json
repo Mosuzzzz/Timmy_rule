@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "intents": ["HOW_ARE_YOU", "EATEN_YET", "ACKNOWLEDGE", "LAUGH", "FEEL_TIRED", "FEEL_SLEEPY", "FEEL_BORED", "FEEL_SAD", "FEEL_HAPPY", "PRAISE", "COMPLAINT"],
   "endings": [
     "ครับ",
     "คับ",

@@ -3,6 +3,10 @@
 //!
 //!     cargo run --example chat
 //!     echo "สวัสดีครับ" | cargo run --example chat
+//!     cargo run --example chat -- --rules rules/examples/shop.json
+//!
+//! `--rules FILE` (more than once for several) lays rules files of your own
+//! over Tim's, later files winning (docs/CUSTOM_RULES.md).
 //!
 //! A development aid, not the M7 CLI. The keyboard and screen live here; the
 //! library itself still has no I/O. Messages are not stored anywhere.
@@ -14,7 +18,28 @@ use timmy_rule::{Engine, Status, new_session, reset_session, transition_str};
 const SESSION_ID: &str = "chat";
 
 fn main() -> io::Result<()> {
-    let engine = Engine::builtin();
+    let mut files: Vec<String> = Vec::new();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--rules", Some(path)) => files.push(
+                std::fs::read_to_string(&path)
+                    .map_err(|e| io::Error::new(e.kind(), format!("อ่านไฟล์กฎ {path} ไม่ได้: {e}")))?,
+            ),
+            _ => {
+                eprintln!("ใช้: cargo run --example chat [-- --rules FILE ...]");
+                std::process::exit(2);
+            }
+        }
+    }
+    let overlays: Vec<&str> = files.iter().map(String::as_str).collect();
+    let engine = match Engine::builtin_with(&overlays) {
+        Ok(engine) => engine,
+        Err(e) => {
+            eprintln!("ไฟล์กฎใช้ไม่ได้: {e}");
+            std::process::exit(1);
+        }
+    };
     let Ok(mut state) = new_session(SESSION_ID) else {
         return Ok(());
     };

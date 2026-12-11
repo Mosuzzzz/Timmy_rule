@@ -8,8 +8,17 @@ use timmy_rule::{Engine, Intent, SelectionBasis, new_session, transition_str};
 
 fn decide(text: &str) -> (&'static str, Option<(&'static str, bool)>) {
     let d = Engine::builtin().decide_str(text).expect("valid");
-    let c = d.courtesy.map(|c| (c.intent.as_str(), c.first));
-    (d.intent().as_str(), c)
+    let c = d
+        .courtesy
+        .as_ref()
+        .map(|c| (leak(c.intent.as_str()), c.first));
+    (leak(d.intent().as_str()), c)
+}
+
+/// Intent names are owned by the engine now; the table below compares them
+/// as `&'static str`.
+fn leak(s: &str) -> &'static str {
+    Box::leak(s.to_owned().into_boxed_str())
 }
 
 #[test]

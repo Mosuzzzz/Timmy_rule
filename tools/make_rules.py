@@ -56,7 +56,10 @@ def layout(doc):
         lines = [f'        {dumps(k)}: {dumps(f[k])}' for k in keys if k in f]
         return '      "keyword_filters": {\n' + ",\n".join(lines) + "\n      }"
 
-    out = ["{", f'  "format": {doc["format"]},', f'  "endings": {str_list(doc["endings"], 2)},', '  "rules": [']
+    out = ["{", f'  "format": {doc["format"]},']
+    if doc.get("intents"):
+        out.append(f'  "intents": {dumps(doc["intents"])},')
+    out += [f'  "endings": {str_list(doc["endings"], 2)},', '  "rules": [']
     for i, r in enumerate(doc["rules"]):
         fields = [
             f'      "id": {dumps(r["id"])}',

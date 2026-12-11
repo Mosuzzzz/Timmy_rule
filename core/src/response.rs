@@ -11,9 +11,10 @@
 use crate::resolver::Path;
 use crate::rules::Intent;
 
-/// Every intent/path pair a decision can produce (the prototype's
-/// `_REQUIRED_TEMPLATES`); each needs a reply list.
-pub(crate) const REQUIRED: [(Intent, Path); 22] = [
+/// Every built-in intent/path pair a decision can produce (the prototype's
+/// `_REQUIRED_TEMPLATES`); each needs a reply list. A declared intent needs
+/// `INTENT/matched`.
+pub(crate) const REQUIRED: [(Intent, Path); 11] = [
     (Intent::Greeting, Path::Matched),
     (Intent::BotIdentity, Path::Matched),
     (Intent::BotCapabilities, Path::Matched),
@@ -25,18 +26,15 @@ pub(crate) const REQUIRED: [(Intent, Path); 22] = [
     (Intent::Unknown, Path::Ambiguity),
     (Intent::Unknown, Path::FormatOnly),
     (Intent::EmptyInput, Path::Empty),
-    (Intent::HowAreYou, Path::Matched),
-    (Intent::EatenYet, Path::Matched),
-    (Intent::Acknowledge, Path::Matched),
-    (Intent::Laugh, Path::Matched),
-    (Intent::FeelTired, Path::Matched),
-    (Intent::FeelSleepy, Path::Matched),
-    (Intent::FeelBored, Path::Matched),
-    (Intent::FeelSad, Path::Matched),
-    (Intent::FeelHappy, Path::Matched),
-    (Intent::Praise, Path::Matched),
-    (Intent::Complaint, Path::Matched),
 ];
+
+/// Whether a decision can give `intent` the path `path`.
+fn reachable(intent: &Intent, path: Path) -> bool {
+    match intent {
+        Intent::Custom(_) => path == Path::Matched,
+        _ => REQUIRED.iter().any(|(i, p)| i == intent && *p == path),
+    }
+}
 
 /// The session's reply slots (`SESSION/<slot>`), all required, and whether
 /// the slot always has a name to fill `{name}` with.
@@ -62,7 +60,7 @@ pub(crate) const SESSION_PREFIX: &str = "SESSION/";
 pub(crate) const COURTESY_PATH: &str = "courtesy";
 
 /// What a reply list answers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Slot {
     Engine(Intent, Path),
     /// An entry of `SESSION_SLOTS`.
@@ -73,7 +71,7 @@ pub(crate) enum Slot {
 
 impl Slot {
     /// The key without `/named`; the session counts replies under it.
-    pub(crate) fn key(self) -> String {
+    pub(crate) fn key(&self) -> String {
         match self {
             Slot::Engine(intent, path) => format!("{}/{}", intent.as_str(), path.as_str()),
             Slot::Session(name) => format!("{SESSION_PREFIX}{name}"),
@@ -82,24 +80,25 @@ impl Slot {
     }
 
     /// Whether `{name}` may appear in the plain list.
-    pub(crate) fn always_named(self) -> bool {
+    pub(crate) fn always_named(&self) -> bool {
         match self {
             Slot::Engine(..) | Slot::Courtesy(_) => false,
-            Slot::Session(name) => SESSION_SLOTS.iter().any(|&(n, named)| n == name && named),
+            Slot::Session(name) => SESSION_SLOTS.iter().any(|&(n, named)| n == *name && named),
         }
     }
 
-    /// Every slot that needs a reply list.
+    /// Every slot that needs a reply list, besides those of declared and
+    /// courtesy intents.
     pub(crate) fn required() -> impl Iterator<Item = Slot> {
         REQUIRED
             .iter()
-            .map(|&(i, p)| Slot::Engine(i, p))
+            .map(|(i, p)| Slot::Engine(i.clone(), *p))
             .chain(SESSION_SLOTS.iter().map(|&(n, _)| Slot::Session(n)))
     }
 }
 
 /// Where a reply list is used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ResponseKey {
     pub(crate) slot: Slot,
     /// A `/named` list: replies that contain `{name}`, used once the name is
@@ -117,17 +116,16 @@ impl Responses {
         Responses { lists }
     }
 
-    fn list(&self, slot: Slot, named: bool) -> Option<&[String]> {
-        let key = ResponseKey { slot, named };
+    fn list(&self, slot: &Slot, named: bool) -> Option<&[String]> {
         self.lists
             .iter()
-            .find(|(k, _)| *k == key)
+            .find(|(k, _)| k.slot == *slot && k.named == named)
             .map(|(_, list)| list.as_slice())
     }
 
     /// The first plain reply for an intent/path.
     pub(crate) fn first(&self, intent: Intent, path: Path) -> Option<&str> {
-        self.list(Slot::Engine(intent, path), false)?
+        self.list(&Slot::Engine(intent, path), false)?
             .first()
             .map(String::as_str)
     }
@@ -135,7 +133,7 @@ impl Responses {
     /// The reply for the `count`-th earlier answer of `slot` (0 = first
     /// time), with `{name}` filled. The `/named` list is used when `name` is
     /// given and the list exists.
-    pub(crate) fn pick(&self, slot: Slot, name: Option<&str>, count: u32) -> Option<String> {
+    pub(crate) fn pick(&self, slot: &Slot, name: Option<&str>, count: u32) -> Option<String> {
         let list = name
             .and_then(|_| self.list(slot, true))
             .or_else(|| self.list(slot, false))?;
@@ -151,8 +149,9 @@ impl Responses {
 }
 
 /// Parse a `responses` key: `INTENT/path` or `INTENT/path/named` for a pair a
-/// decision can produce, or `SESSION/<slot>`.
-pub(crate) fn parse_key(key: &str) -> Option<ResponseKey> {
+/// decision can produce, `INTENT/courtesy`, or `SESSION/<slot>`. `intent`
+/// finds an intent by name, declared ones included.
+pub(crate) fn parse_key(key: &str, intent: impl Fn(&str) -> Option<Intent>) -> Option<ResponseKey> {
     if let Some(name) = key.strip_prefix(SESSION_PREFIX) {
         let &(slot, _) = SESSION_SLOTS.iter().find(|&&(n, _)| n == name)?;
         return Some(ResponseKey {
@@ -161,11 +160,11 @@ pub(crate) fn parse_key(key: &str) -> Option<ResponseKey> {
         });
     }
     let mut parts = key.split('/');
-    let intent = Intent::from_name(parts.next()?)?;
+    let intent = intent(parts.next()?)?;
     let path_name = parts.next()?;
     if path_name == COURTESY_PATH {
         // Whether the intent is a courtesy intent is the loader's check.
-        if parts.next().is_some() || matches!(intent, Intent::Unknown | Intent::EmptyInput) {
+        if parts.next().is_some() || intent.is_reserved() {
             return None;
         }
         return Some(ResponseKey {
@@ -182,7 +181,7 @@ pub(crate) fn parse_key(key: &str) -> Option<ResponseKey> {
         Some("named") => true,
         Some(_) => return None,
     };
-    if parts.next().is_some() || !REQUIRED.contains(&(intent, path)) {
+    if parts.next().is_some() || !reachable(&intent, path) {
         return None;
     }
     Some(ResponseKey {
@@ -197,7 +196,12 @@ mod tests {
 
     #[test]
     fn keys_parse_only_for_reachable_pairs() {
-        for (intent, path) in REQUIRED {
+        let custom = |n: &str| {
+            Intent::from_name(n).or_else(|| (n == "SHOP").then(|| Intent::Custom("SHOP".into())))
+        };
+        let parse_key = |k: &str| parse_key(k, custom);
+        let shop = (Intent::Custom("SHOP".into()), Path::Matched);
+        for (intent, path) in REQUIRED.into_iter().chain([shop]) {
             let key = format!("{}/{}", intent.as_str(), path.as_str());
             let parsed = parse_key(&key).expect("required key parses");
             assert_eq!(parsed.slot, Slot::Engine(intent, path));
@@ -221,6 +225,8 @@ mod tests {
             "greeting/matched",
             "EMPTY_INPUT/matched",
             "HELLO/matched",
+            "SHOP/no_match",
+            "SHOP/empty",
             "UNKNOWN/empty",
             "SESSION/",
             "SESSION/DELEGATED",
@@ -236,16 +242,28 @@ mod tests {
         let slot = Slot::Engine(Intent::Thanks, Path::Matched);
         let r = Responses::new(vec![
             (
-                ResponseKey { slot, named: false },
+                ResponseKey {
+                    slot: slot.clone(),
+                    named: false,
+                },
                 vec!["a".into(), "b".into()],
             ),
-            (ResponseKey { slot, named: true }, vec!["n{name}".into()]),
+            (
+                ResponseKey {
+                    slot: slot.clone(),
+                    named: true,
+                },
+                vec!["n{name}".into()],
+            ),
         ]);
-        let got: Vec<_> = (0..4).map(|n| r.pick(slot, None, n)).collect();
+        let got: Vec<_> = (0..4).map(|n| r.pick(&slot, None, n)).collect();
         assert_eq!(got, ["a", "b", "b", "b"].map(|s| Some(s.to_owned())));
-        assert_eq!(r.pick(slot, Some("เมฆ"), 0).as_deref(), Some("nเมฆ"));
-        assert_eq!(r.pick(slot, Some("เมฆ"), u32::MAX).as_deref(), Some("nเมฆ"));
+        assert_eq!(r.pick(&slot, Some("เมฆ"), 0).as_deref(), Some("nเมฆ"));
+        assert_eq!(
+            r.pick(&slot, Some("เมฆ"), u32::MAX).as_deref(),
+            Some("nเมฆ")
+        );
         let other = Slot::Engine(Intent::Help, Path::Matched);
-        assert_eq!(r.pick(other, None, 0), None);
+        assert_eq!(r.pick(&other, None, 0), None);
     }
 }

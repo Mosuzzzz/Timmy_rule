@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "intents": ["SHOP_HOURS", "SHOP_LOCATION"],
+  "rules": [
+    {
+      "id": "shop.hours",
+      "intent": "SHOP_HOURS",
+      "priority": 0,
+      "specificity": 1,
+      "layer": 2,
+      "phrases": ["ร้านเปิดกี่โมง", "เปิดกี่โมง", "ร้านปิดกี่โมง", "ปิดกี่โมง", "เปิดวันไหนบ้าง"],
+      "keywords": ["เปิดกี่โมง", "ปิดกี่โมง"],
+      "keyword_filters": {
+        "max_length": 60,
+        "block_before": ["ไม่", "เขา", "บอกว่า", "ร้านอื่น"],
+        "block_after": ["ไม่", "แต่"],
+        "allow_after": ["ครับ", "คะ", "ค่ะ", "นะ", "บ้าง", "วันนี้", "พรุ่งนี้", "?"]
+      }
+    },
+    {
+      "id": "shop.location",
+      "intent": "SHOP_LOCATION",
+      "priority": 0,
+      "specificity": 1,
+      "layer": 2,
+      "phrases": ["ร้านอยู่ที่ไหน", "ร้านอยู่ไหน", "ไปร้านยังไง"]
+    }
+  ],
+  "responses": {
+    "SHOP_HOURS/matched": [
+      "ร้านเปิดทุกวัน 9 โมงเช้าถึง 2 ทุ่มครับ"
+    ],
+    "SHOP_LOCATION/matched": [
+      "ร้านอยู่ตรงข้ามตลาดครับ ถ้าหลงโทรมาถามได้เลยครับ"
+    ]
+  }
+}

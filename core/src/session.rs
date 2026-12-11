@@ -462,15 +462,15 @@ pub fn transition(
     let key = slot.key();
     let count = next_state.reply_count(&key);
     let mut response = engine
-        .reply(slot, fill.as_deref(), count)
+        .reply(&slot, fill.as_deref(), count)
         .unwrap_or_else(|| LAST_RESORT_REPLY.to_owned());
     next_state.reply_counts.insert(key, count.saturating_add(1));
     // A courtesy beside the topic: its short reply, without the name.
-    if let Some(c) = delegated.as_ref().and_then(|d| d.courtesy) {
-        let slot = Slot::Courtesy(c.intent);
+    if let Some(c) = delegated.as_ref().and_then(|d| d.courtesy.as_ref()) {
+        let slot = Slot::Courtesy(c.intent.clone());
         let key = slot.key();
         let count = next_state.reply_count(&key);
-        if let Some(said) = engine.reply(slot, None, count) {
+        if let Some(said) = engine.reply(&slot, None, count) {
             response = join(&said, &response, c.first);
             next_state.reply_counts.insert(key, count.saturating_add(1));
         }

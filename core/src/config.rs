@@ -1,6 +1,7 @@
-//! Loading `rules/th.json`: parse the JSON, then check every field
-//! (docs/SPEC.md, "รูปแบบไฟล์กฎ"). A file that fails any check is refused as a
-//! whole with a `ConfigError` that names the field.
+//! Loading `rules/th.json`: parse the JSON, lay any overlay files over it,
+//! then check every field (docs/SPEC.md, "รูปแบบไฟล์กฎ" and "ไฟล์เสริม"). A
+//! file that fails any check is refused as a whole with a `ConfigError` that
+//! names the field, as `overlay[n].…` for the n-th overlay.
 
 use std::fmt;
 
@@ -9,8 +10,9 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 
 use crate::guards::{ContextPattern, Scope, compile};
 use crate::keywords::KeywordFilters;
+use crate::resolver::Path;
 use crate::response::{ResponseKey, Responses, Slot, parse_key};
-use crate::rules::{Intent, Rule};
+use crate::rules::{Intent, MAX_INTENT_NAME, Rule};
 use crate::text::{TextKind, code_points, normalize, strip, validate};
 
 /// The only `format` this core reads.
@@ -113,6 +115,9 @@ fn err(
 #[serde(deny_unknown_fields)]
 struct RawFile {
     format: i64,
+    /// Intents this file adds to the built-in ones.
+    #[serde(default)]
+    intents: Vec<String>,
     #[serde(default)]
     endings: Vec<String>,
     rules: Vec<RawRule>,
@@ -125,7 +130,29 @@ struct RawFile {
     responses: RawResponses,
 }
 
+/// A file laid over the rules file: everything optional but `format`.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOverlay {
+    format: i64,
+    #[serde(default)]
+    intents: Vec<String>,
+    #[serde(default)]
+    endings: Vec<String>,
+    #[serde(default)]
+    rules: Vec<RawRule>,
+    #[serde(default)]
+    context_patterns: Vec<RawPattern>,
+    /// Filters for this overlay's keyword rules that have none of their own.
+    #[serde(default)]
+    keyword_filters: Option<RawFilters>,
+    #[serde(default)]
+    courtesy_intents: Vec<String>,
+    #[serde(default)]
+    responses: RawResponses,
+}
+
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawFilters {
     max_length: i64,
@@ -169,6 +196,7 @@ struct RawPattern {
 
 /// `responses` in file order, duplicates kept so they can be refused
 /// (a plain map would silently keep the last one).
+#[derive(Default)]
 struct RawResponses(Vec<(String, Vec<String>)>);
 
 impl<'de> Deserialize<'de> for RawResponses {
@@ -200,27 +228,157 @@ pub(crate) struct Config {
     /// The keyword filters of each rule: its own, else the file's.
     pub(crate) filters: Vec<KeywordFilters>,
     pub(crate) courtesy: Vec<Intent>,
+    /// Intents the files declared, in order.
+    pub(crate) declared: Vec<Intent>,
     pub(crate) responses: Responses,
 }
 
-pub(crate) fn load(text: &str) -> Result<Config, ConfigError> {
-    let raw: RawFile = serde_json::from_str(text)
-        .map_err(|e| err(ConfigErrorKind::Json, "file", e.to_string()))?;
-    if raw.format != RULES_FORMAT {
-        return Err(err(
-            ConfigErrorKind::UnsupportedFormat,
-            "format",
-            format!("expected {RULES_FORMAT}, got {}", raw.format),
-        ));
+/// A JSON object read as `T`, straight from the text so duplicate keys are
+/// still seen (serde would also read a struct from an array).
+fn parse_object<T: serde::de::DeserializeOwned>(text: &str, at: &str) -> Result<T, ConfigError> {
+    // JSON's own whitespace, not Unicode's.
+    let first = text
+        .bytes()
+        .find(|b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r'));
+    if first.is_some_and(|b| b != b'{') {
+        return Err(err(ConfigErrorKind::Json, at, "expected a JSON object"));
     }
+    serde_json::from_str(text).map_err(|e| err(ConfigErrorKind::Json, at, e.to_string()))
+}
+
+fn check_format(format: i64, at: &str) -> Result<(), ConfigError> {
+    if format == RULES_FORMAT {
+        return Ok(());
+    }
+    Err(err(
+        ConfigErrorKind::UnsupportedFormat,
+        at,
+        format!("expected {RULES_FORMAT}, got {format}"),
+    ))
+}
+
+/// The rules file `base` with each of `overlays` laid over it in order:
+/// declared intents, endings, context patterns and courtesy intents are
+/// added; a rule replaces the rule with its id, else is added; a reply list
+/// replaces the list with its key, else is added.
+pub(crate) fn load(base: &str, overlays: &[&str]) -> Result<Config, ConfigError> {
+    let mut raw: RawFile = parse_object(base, "file")?;
+    check_format(raw.format, "format")?;
+    let mut rule_at: Vec<String> = (0..raw.rules.len())
+        .map(|n| format!("rules[{n}]"))
+        .collect();
+    let mut intent_at: Vec<String> = (0..raw.intents.len())
+        .map(|n| format!("intents[{n}]"))
+        .collect();
+    for (o, text) in overlays.iter().enumerate() {
+        let here = format!("overlay[{o}]");
+        let over: RawOverlay = parse_object(text, &here)?;
+        check_format(over.format, &format!("{here}.format"))?;
+        for (n, name) in over.intents.into_iter().enumerate() {
+            raw.intents.push(name);
+            intent_at.push(format!("{here}.intents[{n}]"));
+        }
+        for ending in over.endings {
+            if !raw.endings.contains(&ending) {
+                raw.endings.push(ending);
+            }
+        }
+        raw.context_patterns.extend(over.context_patterns);
+        for name in over.courtesy_intents {
+            if !raw.courtesy_intents.contains(&name) {
+                raw.courtesy_intents.push(name);
+            }
+        }
+        let mut added: Vec<String> = Vec::new();
+        for (n, mut rule) in over.rules.into_iter().enumerate() {
+            let at = format!("{here}.rules[{n}]");
+            if added.contains(&rule.id) {
+                return Err(err(
+                    ConfigErrorKind::DuplicateRuleId,
+                    format!("{at}.id"),
+                    rule.id,
+                ));
+            }
+            added.push(rule.id.clone());
+            if !rule.keywords.is_empty() && rule.keyword_filters.is_none() {
+                // Tim's filters were written for Tim's keywords.
+                rule.keyword_filters = Some(over.keyword_filters.clone().ok_or_else(|| {
+                    err(
+                        ConfigErrorKind::MissingKeywordFilters,
+                        format!("{at}.keywords"),
+                        "keywords need keyword_filters, in the rule or the overlay",
+                    )
+                })?);
+            }
+            match raw.rules.iter().position(|r| r.id == rule.id) {
+                Some(i) => {
+                    raw.rules[i] = rule;
+                    rule_at[i] = at;
+                }
+                None => {
+                    raw.rules.push(rule);
+                    rule_at.push(at);
+                }
+            }
+        }
+        let mut keys: Vec<String> = Vec::new();
+        for (key, texts) in over.responses.0 {
+            if keys.contains(&key) {
+                return Err(err(
+                    ConfigErrorKind::DuplicateResponseKey,
+                    format!("{here}.responses[{key:?}]"),
+                    key,
+                ));
+            }
+            keys.push(key.clone());
+            match raw.responses.0.iter_mut().find(|(k, _)| *k == key) {
+                Some(entry) => entry.1 = texts,
+                None => raw.responses.0.push((key, texts)),
+            }
+        }
+    }
+    check(raw, &rule_at, &intent_at)
+}
+
+/// The declared intents, each checked: a valid new name, declared once.
+fn declare(names: &[String], at: &[String]) -> Result<Vec<Intent>, ConfigError> {
+    let mut declared: Vec<Intent> = Vec::with_capacity(names.len());
+    for (name, at) in names.iter().zip(at) {
+        if !Intent::is_custom_name(name) {
+            return Err(err(
+                ConfigErrorKind::InvalidIntent,
+                at,
+                format!(
+                    "{name:?}: use A-Z, 0-9 and _, start with a letter, at most \
+                     {MAX_INTENT_NAME} long, and not a built-in name or SESSION"
+                ),
+            ));
+        }
+        if declared.iter().any(|i| i.as_str() == name) {
+            return Err(err(
+                ConfigErrorKind::InvalidIntent,
+                at,
+                format!("{name} is declared twice"),
+            ));
+        }
+        declared.push(Intent::Custom(name.as_str().into()));
+    }
+    Ok(declared)
+}
+
+fn check(raw: RawFile, rule_at: &[String], intent_at: &[String]) -> Result<Config, ConfigError> {
+    let declared = declare(&raw.intents, intent_at)?;
+    let find = |name: &str| {
+        Intent::from_name(name).or_else(|| declared.iter().find(|i| i.as_str() == name).cloned())
+    };
     let endings = literal_list(&raw.endings, "endings")?;
     let mut rules: Vec<Rule> = Vec::with_capacity(raw.rules.len());
-    for (n, r) in raw.rules.iter().enumerate() {
-        let rule = check_rule(r, &format!("rules[{n}]"))?;
+    for (r, at) in raw.rules.iter().zip(rule_at) {
+        let rule = check_rule(r, at, &find)?;
         if rules.iter().any(|seen| seen.id == rule.id) {
             return Err(err(
                 ConfigErrorKind::DuplicateRuleId,
-                format!("rules[{n}].id"),
+                format!("{at}.id"),
                 rule.id,
             ));
         }
@@ -238,17 +396,17 @@ pub(crate) fn load(text: &str) -> Result<Config, ConfigError> {
         .map(|f| check_filters(f, "keyword_filters"))
         .transpose()?;
     let mut filters = Vec::with_capacity(rules.len());
-    for (n, (r, rule)) in raw.rules.iter().zip(&rules).enumerate() {
+    for ((r, rule), at) in raw.rules.iter().zip(&rules).zip(rule_at) {
         let own = r
             .keyword_filters
             .as_ref()
-            .map(|f| check_filters(f, &format!("rules[{n}].keyword_filters")))
+            .map(|f| check_filters(f, &format!("{at}.keyword_filters")))
             .transpose()?;
         let chosen = own.or_else(|| file_filters.clone());
         if chosen.is_none() && !rule.keywords.is_empty() {
             return Err(err(
                 ConfigErrorKind::MissingKeywordFilters,
-                format!("rules[{n}].keywords"),
+                format!("{at}.keywords"),
                 "keywords need keyword_filters, in the rule or the file",
             ));
         }
@@ -257,8 +415,8 @@ pub(crate) fn load(text: &str) -> Result<Config, ConfigError> {
     let mut courtesy: Vec<Intent> = Vec::with_capacity(raw.courtesy_intents.len());
     for (n, name) in raw.courtesy_intents.iter().enumerate() {
         let at = format!("courtesy_intents[{n}]");
-        let intent = Intent::from_name(name)
-            .filter(|i| !matches!(i, Intent::Unknown | Intent::EmptyInput))
+        let intent = find(name)
+            .filter(|i| !i.is_reserved())
             .ok_or_else(|| err(ConfigErrorKind::InvalidIntent, &at, name.clone()))?;
         if courtesy.contains(&intent) {
             return Err(err(
@@ -269,13 +427,14 @@ pub(crate) fn load(text: &str) -> Result<Config, ConfigError> {
         }
         courtesy.push(intent);
     }
-    let responses = check_responses(raw.responses, &courtesy)?;
+    let responses = check_responses(raw.responses, &courtesy, &declared, &find)?;
     Ok(Config {
         endings,
         rules,
         patterns,
         filters,
         courtesy,
+        declared,
         responses,
     })
 }
@@ -344,7 +503,11 @@ fn is_rule_id(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-')
 }
 
-fn check_rule(r: &RawRule, at: &str) -> Result<Rule, ConfigError> {
+fn check_rule(
+    r: &RawRule,
+    at: &str,
+    find: &impl Fn(&str) -> Option<Intent>,
+) -> Result<Rule, ConfigError> {
     if !is_rule_id(&r.id) {
         return Err(err(
             ConfigErrorKind::InvalidRuleId,
@@ -352,13 +515,13 @@ fn check_rule(r: &RawRule, at: &str) -> Result<Rule, ConfigError> {
             format!("{:?} does not match [a-z0-9][a-z0-9.-]*", r.id),
         ));
     }
-    let intent = Intent::from_name(&r.intent)
-        .filter(|&i| i != Intent::EmptyInput)
+    let intent = find(&r.intent)
+        .filter(|i| *i != Intent::EmptyInput)
         .ok_or_else(|| {
             err(
                 ConfigErrorKind::InvalidIntent,
                 format!("{at}.intent"),
-                r.intent.clone(),
+                format!("{}: not a built-in intent or one in intents", r.intent),
             )
         })?;
     let specificity = u8::try_from(r.specificity)
@@ -429,19 +592,24 @@ fn check_pattern(p: &RawPattern, at: &str) -> Result<ContextPattern, ConfigError
     Ok(pattern)
 }
 
-fn check_responses(raw: RawResponses, courtesy: &[Intent]) -> Result<Responses, ConfigError> {
+fn check_responses(
+    raw: RawResponses,
+    courtesy: &[Intent],
+    declared: &[Intent],
+    find: &impl Fn(&str) -> Option<Intent>,
+) -> Result<Responses, ConfigError> {
     let mut lists: Vec<(ResponseKey, Vec<String>)> = Vec::with_capacity(raw.0.len());
     for (name, texts) in raw.0 {
         let at = format!("responses[{name:?}]");
-        let key = parse_key(&name).ok_or_else(|| {
+        let key = parse_key(&name, find).ok_or_else(|| {
             err(
                 ConfigErrorKind::InvalidResponseKey,
                 at.clone(),
                 "expected INTENT/path or INTENT/path/named for a path the intent can take, or SESSION/<status>",
             )
         })?;
-        if let Slot::Courtesy(intent) = key.slot
-            && !courtesy.contains(&intent)
+        if let Slot::Courtesy(intent) = &key.slot
+            && !courtesy.contains(intent)
         {
             return Err(err(
                 ConfigErrorKind::InvalidResponseKey,
@@ -477,8 +645,18 @@ fn check_responses(raw: RawResponses, courtesy: &[Intent]) -> Result<Responses, 
         }
         lists.push((key, texts));
     }
-    for slot in Slot::required().chain(courtesy.iter().map(|&i| Slot::Courtesy(i))) {
-        let key = ResponseKey { slot, named: false };
+    let wanted = Slot::required()
+        .chain(
+            declared
+                .iter()
+                .map(|i| Slot::Engine(i.clone(), Path::Matched)),
+        )
+        .chain(courtesy.iter().map(|i| Slot::Courtesy(i.clone())));
+    for slot in wanted {
+        let key = ResponseKey {
+            slot: slot.clone(),
+            named: false,
+        };
         if !lists.iter().any(|(k, _)| *k == key) {
             return Err(err(
                 ConfigErrorKind::MissingResponse,

@@ -4,6 +4,8 @@
 //! so the core can refuse them like the prototype does), results come back
 //! as dicts and tuples with the prototype's field names and values. Session
 //! states are plain dicts that the caller passes back on the next turn.
+//! `Rules` is the engine with other people's rules files laid over Tim's
+//! (`Rules([text, ...])`); the module functions use Tim's rules alone.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -20,19 +22,29 @@ use timmy_core::{
 
 create_exception!(timmy_rule, InvalidSessionMetadataError, PyValueError);
 create_exception!(timmy_rule, InvalidSessionStateError, PyValueError);
+create_exception!(timmy_rule, InvalidRulesError, PyValueError);
 
-/// The built-in engine at each layer limit, built on first use.
-fn engine(max_layer: u8) -> PyResult<&'static Engine> {
-    static ENGINES: OnceLock<Vec<Engine>> = OnceLock::new();
-    let engines = ENGINES.get_or_init(|| {
-        (1..=MAX_LAYER)
-            .map(|n| Engine::builtin().with_max_layer(n))
-            .collect()
-    });
+/// One engine per layer limit, 1..=MAX_LAYER.
+fn per_layer(engine: &Engine) -> Vec<Engine> {
+    (1..=MAX_LAYER)
+        .map(|n| engine.clone().with_max_layer(n))
+        .collect()
+}
+
+fn at_layer(engines: &[Engine], max_layer: u8) -> PyResult<&Engine> {
     usize::from(max_layer)
         .checked_sub(1)
         .and_then(|i| engines.get(i))
         .ok_or_else(|| PyValueError::new_err(format!("max_layer must be 1..={MAX_LAYER}")))
+}
+
+/// The built-in engine at each layer limit, built on first use.
+fn engine(max_layer: u8) -> PyResult<&'static Engine> {
+    static ENGINES: OnceLock<Vec<Engine>> = OnceLock::new();
+    at_layer(
+        ENGINES.get_or_init(|| per_layer(&Engine::builtin())),
+        max_layer,
+    )
 }
 
 /// Every code point of a Python `str`, lone surrogates included.
@@ -107,7 +119,7 @@ fn decision_dict<'py>(py: Python<'py>, d: &Decision) -> PyResult<Bound<'py, PyDi
     out.set_item("path", d.path().as_str())?;
     out.set_item("rule_id", d.rule_id())?;
     out.set_item("layer", d.layer)?;
-    match d.courtesy {
+    match &d.courtesy {
         None => out.set_item("courtesy", py.None())?,
         Some(c) => {
             let courtesy = PyDict::new(py);
@@ -233,7 +245,15 @@ fn decide<'py>(
     text: &Bound<'py, PyAny>,
     max_layer: u8,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let d = engine(max_layer)?
+    decide_with(py, engine(max_layer)?, text)
+}
+
+fn decide_with<'py>(
+    py: Python<'py>,
+    engine: &Engine,
+    text: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = engine
         .decide(&code_points(text)?)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     decision_dict(py, &d)
@@ -247,7 +267,15 @@ fn process_text<'py>(
     text: &Bound<'py, PyAny>,
     max_layer: u8,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let r = engine(max_layer)?
+    process_with(py, engine(max_layer)?, text)
+}
+
+fn process_with<'py>(
+    py: Python<'py>,
+    engine: &Engine,
+    text: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let r = engine
         .process(&code_points(text)?)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     let out = PyDict::new(py);
@@ -276,16 +304,90 @@ fn transition<'py>(
     turn_id: &str,
     max_layer: u8,
 ) -> PyResult<Bound<'py, PyDict>> {
+    transition_with(py, engine(max_layer)?, text, state, session_id, turn_id)
+}
+
+fn transition_with<'py>(
+    py: Python<'py>,
+    engine: &Engine,
+    text: &Bound<'py, PyAny>,
+    state: &Bound<'py, PyAny>,
+    session_id: &str,
+    turn_id: &str,
+) -> PyResult<Bound<'py, PyDict>> {
     let state = state_from(state)?;
-    let t = timmy_core::transition(
-        engine(max_layer)?,
-        &code_points(text)?,
-        &state,
-        session_id,
-        turn_id,
-    )
-    .map_err(session_error)?;
+    let t = timmy_core::transition(engine, &code_points(text)?, &state, session_id, turn_id)
+        .map_err(session_error)?;
     transition_dict(py, &t)
+}
+
+/// Tim's rules with rules files of one's own laid over them, in order
+/// (docs/SPEC.md, "ไฟล์เสริม"). The texts are the files' contents; reading
+/// them is the caller's job.
+#[pyclass(name = "Rules", frozen)]
+struct Rules {
+    engines: Vec<Engine>,
+    intents: Vec<String>,
+}
+
+#[pymethods]
+impl Rules {
+    #[new]
+    #[pyo3(signature = (overlays = Vec::new()))]
+    fn new(overlays: Vec<String>) -> PyResult<Self> {
+        let texts: Vec<&str> = overlays.iter().map(String::as_str).collect();
+        let engine =
+            Engine::builtin_with(&texts).map_err(|e| InvalidRulesError::new_err(e.to_string()))?;
+        let intents = engine
+            .declared_intents()
+            .iter()
+            .map(|i| i.as_str().to_owned())
+            .collect();
+        Ok(Rules {
+            engines: per_layer(&engine),
+            intents,
+        })
+    }
+
+    /// The intents the rules files declared, Tim's small talk first.
+    #[getter]
+    fn intents(&self) -> Vec<String> {
+        self.intents.clone()
+    }
+
+    #[pyo3(signature = (text, *, max_layer = MAX_LAYER))]
+    fn decide<'py>(
+        &self,
+        py: Python<'py>,
+        text: &Bound<'py, PyAny>,
+        max_layer: u8,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        decide_with(py, at_layer(&self.engines, max_layer)?, text)
+    }
+
+    #[pyo3(signature = (text, *, max_layer = MAX_LAYER))]
+    fn process_text<'py>(
+        &self,
+        py: Python<'py>,
+        text: &Bound<'py, PyAny>,
+        max_layer: u8,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        process_with(py, at_layer(&self.engines, max_layer)?, text)
+    }
+
+    #[pyo3(signature = (text, state, *, session_id, turn_id, max_layer = MAX_LAYER))]
+    fn transition<'py>(
+        &self,
+        py: Python<'py>,
+        text: &Bound<'py, PyAny>,
+        state: &Bound<'py, PyAny>,
+        session_id: &str,
+        turn_id: &str,
+        max_layer: u8,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let engine = at_layer(&self.engines, max_layer)?;
+        transition_with(py, engine, text, state, session_id, turn_id)
+    }
 }
 
 #[pyfunction]
@@ -309,6 +411,7 @@ fn timmy_rule_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(new_session, m)?)?;
     m.add_function(wrap_pyfunction!(transition, m)?)?;
     m.add_function(wrap_pyfunction!(reset_session, m)?)?;
+    m.add_class::<Rules>()?;
     let py = m.py();
     m.add(
         "InvalidSessionMetadataError",
@@ -318,6 +421,7 @@ fn timmy_rule_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
         "InvalidSessionStateError",
         py.get_type::<InvalidSessionStateError>(),
     )?;
+    m.add("InvalidRulesError", py.get_type::<InvalidRulesError>())?;
     m.add("MAX_LAYER", MAX_LAYER)?;
     m.add("UNICODE_VERSION", timmy_core::UNICODE_VERSION)?;
     Ok(())

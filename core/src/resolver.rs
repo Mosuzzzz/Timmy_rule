@@ -130,7 +130,7 @@ pub struct Decision {
 }
 
 /// A courtesy intent beside the main topic, and whether it came first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Courtesy {
     pub intent: Intent,
     pub first: bool,
@@ -143,7 +143,7 @@ impl Decision {
 
     pub fn intent(&self) -> Intent {
         match self.winner() {
-            Some(w) => w.intent,
+            Some(w) => w.intent.clone(),
             None if self.state == DecisionState::Empty => Intent::EmptyInput,
             None => Intent::Unknown,
         }
@@ -210,7 +210,7 @@ pub(crate) fn select(
             .iter_mut()
             .find(|(intent, _)| *intent == c.intent)
         {
-            None => representatives.push((c.intent, i)),
+            None => representatives.push((c.intent.clone(), i)),
             Some(entry) => {
                 if rank(c) < rank(&candidates[entry.1]) {
                     entry.1 = i;
@@ -235,7 +235,7 @@ pub(crate) fn select(
         };
         let is_representative = representatives
             .iter()
-            .any(|&(intent, i)| intent == candidates[p].intent && i == p);
+            .any(|(intent, i)| *intent == candidates[p].intent && *i == p);
         if !is_representative {
             continue;
         }
@@ -247,10 +247,10 @@ pub(crate) fn select(
         }
     }
     for ((winner, source), spans) in &coverage {
-        let winner_intent = candidates[*winner].intent;
+        let winner_intent = &candidates[*winner].intent;
         let covered = candidates
             .iter()
-            .filter(|c| c.intent != winner_intent)
+            .filter(|c| c.intent != *winner_intent)
             .all(|c| {
                 c.spans
                     .iter()
@@ -270,16 +270,16 @@ pub(crate) fn courtesy_pair(
     candidates: &[Candidate],
     courtesy: &[Intent],
 ) -> Option<(usize, Courtesy)> {
-    let mut intents: Vec<Intent> = Vec::new();
+    let mut intents: Vec<&Intent> = Vec::new();
     for c in candidates {
-        if !intents.contains(&c.intent) {
-            intents.push(c.intent);
+        if !intents.contains(&&c.intent) {
+            intents.push(&c.intent);
         }
     }
     let [a, b] = intents[..] else {
         return None;
     };
-    let weight = |i: Intent| courtesy.iter().position(|&c| c == i);
+    let weight = |i: &Intent| courtesy.iter().position(|c| c == i);
     let (topic, polite) = match (weight(a), weight(b)) {
         (Some(_), None) => (b, a),
         (None, Some(_)) => (a, b),
@@ -287,19 +287,19 @@ pub(crate) fn courtesy_pair(
         (Some(_), Some(_)) => (a, b),
         (None, None) => return None,
     };
-    if topic == Intent::Unknown {
+    if *topic == Intent::Unknown {
         return None;
     }
     let winner = candidates
         .iter()
         .enumerate()
-        .filter(|(_, c)| c.intent == topic)
+        .filter(|(_, c)| c.intent == *topic)
         .min_by(|(_, x), (_, y)| rank(x).cmp(&rank(y)))
         .map(|(i, _)| i)?;
-    let start = |intent: Intent| {
+    let start = |intent: &Intent| {
         candidates
             .iter()
-            .filter(|c| c.intent == intent)
+            .filter(|c| c.intent == *intent)
             .flat_map(|c| c.spans.iter().map(|s| s.0))
             .min()
     };
@@ -307,7 +307,7 @@ pub(crate) fn courtesy_pair(
     Some((
         winner,
         Courtesy {
-            intent: polite,
+            intent: polite.clone(),
             first,
         },
     ))
@@ -331,6 +331,14 @@ pub(crate) fn content_state(
 mod tests {
     use super::*;
 
+    fn tired() -> Intent {
+        Intent::Custom("FEEL_TIRED".into())
+    }
+
+    fn bored() -> Intent {
+        Intent::Custom("FEEL_BORED".into())
+    }
+
     fn cand(rule_id: &str, intent: Intent, start: usize) -> Candidate {
         Candidate {
             rule_id: rule_id.into(),
@@ -344,10 +352,7 @@ mod tests {
     #[test]
     fn courtesy_pairs() {
         let polite = [Intent::Greeting, Intent::Thanks];
-        let pair = [
-            cand("g", Intent::Greeting, 0),
-            cand("t", Intent::FeelTired, 5),
-        ];
+        let pair = [cand("g", Intent::Greeting, 0), cand("t", tired(), 5)];
         let got = courtesy_pair(&pair, &polite);
         assert_eq!(
             got,
@@ -368,8 +373,8 @@ mod tests {
         // Three intents, or none of them a courtesy: no pair.
         let three = [
             cand("g", Intent::Greeting, 0),
-            cand("t", Intent::FeelTired, 3),
-            cand("b", Intent::FeelBored, 6),
+            cand("t", tired(), 3),
+            cand("b", bored(), 6),
         ];
         assert_eq!(courtesy_pair(&three, &polite), None);
         assert_eq!(courtesy_pair(&three[1..], &polite), None);

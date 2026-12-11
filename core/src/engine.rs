@@ -60,6 +60,8 @@ pub struct Engine {
     view_filters: Vec<KeywordFilters>,
     /// Courtesy intents, lightest first (`courtesy_intents`).
     courtesy: Vec<Intent>,
+    /// Intents the rules files declared (`intents`).
+    declared: Vec<Intent>,
     /// The session's name grammar; `None` only if its fixed patterns failed
     /// to compile, which a unit test rules out.
     names: Option<NameGrammar>,
@@ -84,7 +86,18 @@ impl Engine {
     /// An engine from the text of a rules file; refused whole if any field
     /// fails its check.
     pub fn from_json(text: &str) -> Result<Engine, ConfigError> {
-        let config = load(text)?;
+        Self::from_json_with(text, &[])
+    }
+
+    /// The built-in rules with `overlays` laid over them in order (docs/SPEC.md,
+    /// "ไฟล์เสริม"): other people's intents, rules and replies.
+    pub fn builtin_with(overlays: &[&str]) -> Result<Engine, ConfigError> {
+        Self::from_json_with(BUILTIN_RULES_JSON, overlays)
+    }
+
+    /// The rules file `text` with `overlays` laid over it in order.
+    pub fn from_json_with(text: &str, overlays: &[&str]) -> Result<Engine, ConfigError> {
+        let config = load(text, overlays)?;
         let view_endings = view_list(&config.endings);
         let cut = |l: &Vec<u32>| {
             let v = view_form(l);
@@ -136,6 +149,7 @@ impl Engine {
             view_keywords,
             view_filters,
             courtesy: config.courtesy,
+            declared: config.declared,
             names: NameGrammar::new().ok(),
         })
     }
@@ -232,10 +246,11 @@ impl Engine {
         let decision = self.decide(cps)?;
         let intent = decision.intent();
         let path = decision.path();
-        let main = self.reply_text(intent, path);
+        let main = self.reply_text(intent.clone(), path);
         let response = match decision
             .courtesy
-            .and_then(|c| Some((c, self.reply(Slot::Courtesy(c.intent), None, 0)?)))
+            .as_ref()
+            .and_then(|c| Some((c, self.reply(&Slot::Courtesy(c.intent.clone()), None, 0)?)))
         {
             Some((c, said)) => join(&said, main, c.first),
             None => main.to_owned(),
@@ -275,7 +290,7 @@ impl Engine {
                 d.courtesy = Some(courtesy);
             }
             DecisionState::Resolved
-                if d.winner().map(|w| w.intent) == Some(d.candidates[winner].intent) =>
+                if d.winner().map(|w| &w.intent) == Some(&d.candidates[winner].intent) =>
             {
                 d.courtesy = Some(courtesy);
             }
@@ -284,12 +299,23 @@ impl Engine {
         d
     }
 
+    /// The intent named `name`: built-in, or declared in the rules files.
+    pub fn intent(&self, name: &str) -> Option<Intent> {
+        Intent::from_name(name)
+            .or_else(|| self.declared.iter().find(|i| i.as_str() == name).cloned())
+    }
+
+    /// The intents the rules files declared, in order.
+    pub fn declared_intents(&self) -> &[Intent] {
+        &self.declared
+    }
+
     pub(crate) fn names(&self) -> Option<&NameGrammar> {
         self.names.as_ref()
     }
 
     /// The reply for the `count`-th earlier answer of `slot`, `{name}` filled.
-    pub(crate) fn reply(&self, slot: Slot, name: Option<&str>, count: u32) -> Option<String> {
+    pub(crate) fn reply(&self, slot: &Slot, name: Option<&str>, count: u32) -> Option<String> {
         self.responses.pick(slot, name, count)
     }
 
@@ -414,7 +440,11 @@ mod tests {
 
     #[test]
     fn every_reachable_intent_path_has_a_reply() {
-        for intent in Intent::ALL {
+        let engine = Engine::builtin();
+        let all = Intent::BUILTIN
+            .into_iter()
+            .chain(engine.declared_intents().iter().cloned());
+        for intent in all {
             for path in [
                 Path::Matched,
                 Path::NoMatch,
@@ -428,7 +458,7 @@ mod tests {
                     _ => intent == Intent::Unknown,
                 };
                 assert_eq!(
-                    Engine::builtin().responses.first(intent, path).is_some(),
+                    engine.responses.first(intent.clone(), path).is_some(),
                     reachable,
                     "{intent:?}/{path:?}"
                 );
