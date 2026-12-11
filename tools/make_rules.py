@@ -50,6 +50,12 @@ def layout(doc):
         pad = " " * indent
         return "[\n" + ",\n".join(pad + "  " + dumps(x) for x in items) + "\n" + pad + "]"
 
+    def rule_filters(f):
+        # One line per filter list: they are long and read as a unit.
+        keys = ("max_length", "block_before", "block_after", "allow_after")
+        lines = [f'        {dumps(k)}: {dumps(f[k])}' for k in keys if k in f]
+        return '      "keyword_filters": {\n' + ",\n".join(lines) + "\n      }"
+
     out = ["{", f'  "format": {doc["format"]},', f'  "endings": {str_list(doc["endings"], 2)},', '  "rules": [']
     for i, r in enumerate(doc["rules"]):
         fields = [
@@ -61,6 +67,7 @@ def layout(doc):
             f'      "phrases": {str_list(r["phrases"], 6)}',
             f'      "signals": {str_list(r["signals"], 6)}',
             f'      "keywords": {str_list(r["keywords"], 6)}',
+            *([rule_filters(r["keyword_filters"])] if "keyword_filters" in r else []),
         ]
         out.append("    {\n" + ",\n".join(fields) + "\n    }" + ("," if i < len(doc["rules"]) - 1 else ""))
     out.append("  ],")

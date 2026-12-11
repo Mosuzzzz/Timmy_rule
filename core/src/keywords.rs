@@ -1,5 +1,5 @@
-//! Layer 3: safe keywords found anywhere in the matching view, behind the
-//! rules file's keyword filters. A keyword counts only if the message is
+//! Layer 3: safe keywords found anywhere in the matching view, behind each
+//! rule's keyword filters (its own, else the rules file's). A keyword counts only if the message is
 //! short enough, no blocking word (negation, reporting, a question or a
 //! request) appears before or after it, and what directly follows it (after
 //! spaces) is nothing, an ending, or a word from `allow_after`, so an
@@ -37,13 +37,10 @@ pub(crate) fn keyword_matches(
     text: &[u32],
     rules: &[Rule],
     keywords: &[Vec<Vec<u32>>],
-    filters: &KeywordFilters,
+    filters: &[KeywordFilters],
     endings: &[Vec<u32>],
 ) -> Vec<Match> {
-    if text.len() > filters.max_length {
-        return Vec::new();
-    }
-    let follows_well = |after: &[u32]| {
+    let follows_well = |filters: &KeywordFilters, after: &[u32]| {
         let next = &after[after.iter().take_while(|&&c| c == 0x20).count()..];
         filters.allow_after.is_empty()
             || next.is_empty()
@@ -53,19 +50,22 @@ pub(crate) fn keyword_matches(
                 .chain(endings)
                 .any(|a| !a.is_empty() && next.starts_with(a))
     };
-    let blocked = |at: usize, len: usize| {
+    let blocked = |filters: &KeywordFilters, at: usize, len: usize| {
         let (before, after) = (&text[..at], &text[at + len..]);
         filters.block_before.iter().any(|b| contains(before, b))
             || filters.block_after.iter().any(|b| contains(after, b))
-            || !follows_well(after)
+            || !follows_well(filters, after)
     };
     let mut out = Vec::new();
-    for (rule, list) in keywords.iter().enumerate().take(rules.len()) {
+    for (rule, (list, filters)) in keywords.iter().zip(filters).enumerate().take(rules.len()) {
+        if text.len() > filters.max_length {
+            continue;
+        }
         let found: Vec<(usize, usize)> = list
             .iter()
             .flat_map(|k| occurrences(text, k).map(move |at| (at, k.len())))
             .collect();
-        if found.is_empty() || found.iter().any(|&(at, len)| blocked(at, len)) {
+        if found.is_empty() || found.iter().any(|&(at, len)| blocked(filters, at, len)) {
             continue;
         }
         out.extend(found.into_iter().map(|(at, len)| Match {
@@ -104,7 +104,7 @@ mod tests {
             &code_points(text),
             &rules,
             &kw,
-            filters,
+            std::slice::from_ref(filters),
             &[code_points("นะ")],
         )
         .into_iter()
@@ -149,5 +149,25 @@ mod tests {
         assert_eq!(spans("ขอบคุณ   มาก", &f), vec![(0, 6)], "spaces are skipped");
         assert!(spans("ขอบคุณเมียมาก", &f).is_empty());
         assert!(spans("ขอบคุณ เบียร์สิงห์", &f).is_empty());
+    }
+
+    #[test]
+    fn each_rule_uses_its_own_filters() {
+        let rules = [rule("a"), rule("b")];
+        let kw = vec![rules[0].keywords.clone(), rules[1].keywords.clone()];
+        let open = KeywordFilters {
+            max_length: 60,
+            ..KeywordFilters::default()
+        };
+        let strict = KeywordFilters {
+            block_before: vec![code_points("ไม่")],
+            ..open.clone()
+        };
+        let got: Vec<usize> =
+            keyword_matches(&code_points("ไม่ขอบคุณ"), &rules, &kw, &[open, strict], &[])
+                .into_iter()
+                .map(|m| m.rule)
+                .collect();
+        assert_eq!(got, vec![0], "only the strict rule is blocked");
     }
 }

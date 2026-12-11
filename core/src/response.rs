@@ -11,7 +11,7 @@ use crate::rules::Intent;
 
 /// Every intent/path pair a decision can produce (the prototype's
 /// `_REQUIRED_TEMPLATES`); each needs a reply list.
-pub(crate) const REQUIRED: [(Intent, Path); 11] = [
+pub(crate) const REQUIRED: [(Intent, Path); 22] = [
     (Intent::Greeting, Path::Matched),
     (Intent::BotIdentity, Path::Matched),
     (Intent::BotCapabilities, Path::Matched),
@@ -23,6 +23,17 @@ pub(crate) const REQUIRED: [(Intent, Path); 11] = [
     (Intent::Unknown, Path::Ambiguity),
     (Intent::Unknown, Path::FormatOnly),
     (Intent::EmptyInput, Path::Empty),
+    (Intent::HowAreYou, Path::Matched),
+    (Intent::EatenYet, Path::Matched),
+    (Intent::Acknowledge, Path::Matched),
+    (Intent::Laugh, Path::Matched),
+    (Intent::FeelTired, Path::Matched),
+    (Intent::FeelSleepy, Path::Matched),
+    (Intent::FeelBored, Path::Matched),
+    (Intent::FeelSad, Path::Matched),
+    (Intent::FeelHappy, Path::Matched),
+    (Intent::Praise, Path::Matched),
+    (Intent::Complaint, Path::Matched),
 ];
 
 /// The session's reply slots (`SESSION/<slot>`), all required, and whether

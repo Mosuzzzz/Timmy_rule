@@ -243,7 +243,7 @@
 {"id":"ws-12c1c741b3d8f0df","text":"พรีอุส ทำไว้ดีครับ ทนทาน ปัญหาน้อย","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-12f73ff983f7b1b1","text":"ขอเบียร์ยู 55555","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-136f5409a5b79001","text":"ต่างประเทศเขาไปถึงไหนแล้ว ตร.ไทยแม่งยังยุในกะลา!!!!!","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
-{"id":"ws-14f8b09b886e00c2","text":"แอดมินดีใจมาก ๆ เลยค่ะ ^^","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
+{"id":"ws-14f8b09b886e00c2","text":"แอดมินดีใจมาก ๆ เลยค่ะ ^^","source":"wisesight-unrelated","intent":"FEEL_HAPPY","about_name":false}
 {"id":"ws-1533a8da4cefa79e","text":"รอน้องกลับมาอยุนิ คิดถึงบอบแล้ว","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-158311b33f20e594","text":"ทีมไหนกันบ้างงงงงงง #ว้าวกระจ่างใส😯 หรือ #Loveชุ่มชื่น💟แสดงตัวกันหน่อยสิ #missha #misshathailand #Dailyperfectbeauty #สวยสมบูรณ์แบบได้ทุกวัน","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-159d7888185595e4","text":"ชุดคัดสรร.ราคาเท่าไหร่ค่ะ","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
@@ -652,7 +652,7 @@
 {"id":"ws-802a09c7de347433","text":"Live จากงานเปิดตัว TOYOTA C-HR เชิญรับชมได้ทางนี้เลยครับ","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-80dea7765237cb3b","text":"ก่อนจะเพิ่มเน็ตช่วยแก้ที่สัญญาณก่อนไหมคะ? ในเมื่อฐานลูกค้าใช้เยอะต้องมีแต่สิ่งดีๆสิคะไม่ใช่เอะอะล่มๆแบบนี้ ชอบตอนที่เป็น Orange มากกว่า😆","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-80f6fae73cdf2546","text":"รถสีแดงซีวิค=11","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
-{"id":"ws-810f35ac3bd0cb70","text":"เย้ๆๆๆดีใจจนน้ำตาจะไหลรอมานานเค้ากลับมาแล้ว","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
+{"id":"ws-810f35ac3bd0cb70","text":"เย้ๆๆๆดีใจจนน้ำตาจะไหลรอมานานเค้ากลับมาแล้ว","source":"wisesight-unrelated","intent":"FEEL_HAPPY","about_name":false}
 {"id":"ws-812e80e9441077ea","text":"เอาไปด้วยไง","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-81459318636c9cc3","text":"ขอทราบรายละเอียด Nissan Almera ด้วยค่ะ","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-82263946e4a27fa7","text":"โดนมานุดป้าแซงคิวแท็กซี่ อีควาย","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
@@ -1153,7 +1153,7 @@
 {"id":"ws-fc70d1d6a657df72","text":"อยากกินอะไรจดไว้ๆจ้าา","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-fc8104d4ee768829","text":"เสียใจจังเลยค่ะ แต่ถ้าเปลี่ยนใจเมื่อไหร่อย่าลืมอินนีสฟรีนะคะ😊🙏🏻","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-fc8ee0c345a5d20d","text":"กูอยากกินเด้อ","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
-{"id":"ws-fd2fb33c75e08e12","text":"โอเชชชช","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
+{"id":"ws-fd2fb33c75e08e12","text":"โอเชชชช","source":"wisesight-unrelated","intent":"ACKNOWLEDGE","about_name":false}
 {"id":"ws-fd348017c0be5175","text":"เลิกกินสิงห์ละกัน -_-","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-fd50c42227bab3a5","text":"อีเหี้ย ผ่าน etude เปิด twilght อีก","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
 {"id":"ws-fd6dc3ef88dc9be0","text":"ตัวเอ๊งงงง","source":"wisesight-unrelated","intent":"UNKNOWN","about_name":false}
@@ -1246,7 +1246,7 @@
 {"id":"au-a8c77126c67a9515","text":"วันนี้อากาศร้อนชิบหาย","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-171d9edf80abdfca","text":"เมื่อคืนแทบไม่ได้นอน","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-a861b80c67b840e7","text":"รถติดมากกก","source":"authored","intent":"UNKNOWN","about_name":false}
-{"id":"au-1ac1d7d3c9939033","text":"กินข้าวยังอะ","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-1ac1d7d3c9939033","text":"กินข้าวยังอะ","source":"authored","intent":"EATEN_YET","about_name":false}
 {"id":"au-587dbbd0cbca18d6","text":"เบื่อว่ะ ไม่มีไรทำ","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-9a2b4474129f3d10","text":"วันนี้เจอเรื่องแปลกมาก","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-dfe0fae11ba15e55","text":"555555 ขำไม่ไหว","source":"authored","intent":"UNKNOWN","about_name":false}
@@ -1255,7 +1255,7 @@
 {"id":"au-d48b24c0784bd430","text":"ช่วงนี้เงินหมดไวมาก","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-b26504044b2e8d15","text":"เมื่อวานไปเที่ยวมาโคตรสนุก","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-fa033633e9b459e1","text":"เพลงนี้ติดหูมาก","source":"authored","intent":"UNKNOWN","about_name":false}
-{"id":"au-e79823a4a98817f8","text":"วันนี้เหนื่อยสุดๆ","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-e79823a4a98817f8","text":"วันนี้เหนื่อยสุดๆ","source":"authored","intent":"FEEL_TIRED","about_name":false}
 {"id":"au-458186d6b1e297e2","text":"ไม่อยากตื่นไปเรียนเลย","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-d09dc6ff4014a50f","text":"ฝนตกอีกแล้วว","source":"authored","intent":"UNKNOWN","about_name":false}
 {"id":"au-485ee6bf3b1b8b52","text":"แมวที่บ้านซนมาก","source":"authored","intent":"UNKNOWN","about_name":false}
@@ -1280,3 +1280,217 @@
 {"id":"au-b2736ac92e7484f0","text":"พ่อพูดว่าขอบใจมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
 {"id":"au-525f3bedfb7a746e","text":"เขาบอกว่าขอบพระคุณ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
 {"id":"au-4499c699bfaed64f","text":"ลูกค้าพูดว่าขอบพระคุณมากค่ะ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-3d960f21a8138ca7","text":"สบายดีไหม","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-9b71e60d8bd0f76c","text":"สบายดีมั้ยครับ","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-95bad4cc36bb819c","text":"สบายดีป่ะ","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-87f33b6be948ab78","text":"เป็นไงบ้าง","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-7dc9304456a6ab07","text":"เป็นยังไงบ้างครับ","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-11197984a5496f14","text":"ทำอะไรอยู่","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-ae258e0324356069","text":"ทำไรอยู่อ่ะ","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-0b9a11ae035c536d","text":"how are you","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-a959ecf9f7f6cecd","text":"วันนี้เป็นไงบ้าง","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-2768cc1df610797c","text":"คุณสบายดีไหมคะ","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-fabc576b99ed7181","text":"กินข้าวยัง","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-02d8aa1d265aa9c9","text":"กินข้าวหรือยังครับ","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-339ec81eec5ffa90","text":"กินข้าวรึยัง","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-8e37c8acf50db13b","text":"กินไรยัง","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-77ff249ef4561c0c","text":"กินข้าวยังจ้า","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-909a72cdf4954671","text":"กินอะไรยังคะ","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-b09ee55547635f07","text":"โอเค","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-bdfd94212cad8538","text":"โอเคครับ","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-2689367b205c16ce","text":"ok","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-6a581ee901185606","text":"okay","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-db410739aa1703c7","text":"อืม","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-6e46535d53789e6b","text":"อ๋อ","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-b4acc71de4b853cb","text":"เข้าใจแล้ว","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-70ab336fffd1100b","text":"เข้าใจแล้วครับ","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-5c07914569ceb20c","text":"ได้เลย","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-e359d8b5c3b6ad1b","text":"รับทราบครับ","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-5882ed37325f1add","text":"โอเคค่า","source":"authored","intent":"ACKNOWLEDGE","about_name":false}
+{"id":"au-91a73fd806ab2c00","text":"555","source":"authored","intent":"LAUGH","about_name":false}
+{"id":"au-01c02776d7290e99","text":"55555555","source":"authored","intent":"LAUGH","about_name":false}
+{"id":"au-9a464738e5447427","text":"ฮ่าๆ","source":"authored","intent":"LAUGH","about_name":false}
+{"id":"au-6e1428062a5ef0fc","text":"ฮ่าฮ่าฮ่า","source":"authored","intent":"LAUGH","about_name":false}
+{"id":"au-989babed218f80a8","text":"555+","source":"authored","intent":"LAUGH","about_name":false}
+{"id":"au-153ef7dac84e612c","text":"ขำมาก","source":"authored","intent":"LAUGH","about_name":false}
+{"id":"au-07123e1f482356c4","text":"lol","source":"authored","intent":"LAUGH","about_name":false}
+{"id":"au-090b235e9eb8f197","text":"haha","source":"authored","intent":"LAUGH","about_name":false}
+{"id":"au-e0e1ff65b12f08a3","text":"เหนื่อย","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-c91e154cb82008fe","text":"เหนื่อยจัง","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-c8ac624b904d3104","text":"เหนื่อยมากกก","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-8e5053ee3f39dda9","text":"วันนี้เหนื่อยมาก","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-a5341a136c90872c","text":"เหนื่อยจังเลย","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-495f7642c2ef04f3","text":"หมดแรง","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-7f56a60996a35fed","text":"เพลียมากเลย","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-c405760daf9bc32b","text":"tired","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-5b337bbe33a0566c","text":"ง่วง","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-dcfc1e3313773f00","text":"ง่วงจัง","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-d28fbd4cd220dd78","text":"ง่วงนอน","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-e05b3a841f820a17","text":"ง่วงมากเลย","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-bce5012f670ee168","text":"ง่วงแล้ว","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-e74ca13b4c0a61dc","text":"sleepy","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-c9a922506ba5bcc3","text":"เบื่อ","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-e8d34b5ccd92b187","text":"เบื่อจัง","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-e9cb9e1d2686d003","text":"เบื่อมาก","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-5fceed7560983e75","text":"เซ็ง","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-b96f75b8a8e28856","text":"เบื่อๆ","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-60e6aa4ad2d315ff","text":"bored","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-addddb73178f148d","text":"เศร้า","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-9a9dc529669ba25f","text":"เศร้าจัง","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-96f94ea286f30d7e","text":"เสียใจ","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-28ccf0b513f39072","text":"เสียใจมาก","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-5658403ffeeffcf1","text":"วันนี้เศร้ามาก","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-45c9a6614fccd4f9","text":"sad","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-2332b2264abd7955","text":"ดีใจ","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-e2e7e1ec548be010","text":"ดีใจจัง","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-bc3b898d5da86c37","text":"ดีใจมากกก","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-bbc23cb4209b41c8","text":"มีความสุขจัง","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-e0754222f5d2ca70","text":"วันนี้สนุกมาก","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-489f719cadf91909","text":"happy","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-a87cf0a5486ec966","text":"เก่งจัง","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-019764bd5a276219","text":"เก่งมาก","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-4fb49eac49180760","text":"เจ๋งอ่ะ","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-2f29c0795fe6fc67","text":"สุดยอด","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-c020c7c06bd28f71","text":"ฉลาดจัง","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-89dfbcfda7aa9e57","text":"น่ารักจัง","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-3167d4240270e5cf","text":"เก่งมากเลยครับ","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-3bc7612b39f25b0d","text":"good job","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-f08e2ba09d54779b","text":"โง่","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-564b29d4f89ecb93","text":"ตอบไม่รู้เรื่อง","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-b2eaf7449af4487e","text":"ไม่รู้เรื่องเลย","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-99caa021dfdcae9c","text":"งง","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-a11a98cd109d57ac","text":"งงมาก","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-34a9d32c018f7970","text":"ตอบมั่ว","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-21e5720863a61d9c","text":"มั่วแล้ว","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-3e1ded94cd2e2881","text":"ไม่เข้าใจ","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-7885afa3795dad8a","text":"ไม่สบาย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-a72e7de4e5cad349","text":"ไม่สบายเลย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-d4c7b254749b61e0","text":"ไม่ได้ทำอะไรอยู่","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-283da107060af7f3","text":"ยังไม่ได้กินข้าว","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-9ecd9bc562a5f195","text":"ไม่กินข้าว","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-9898b43d1a6d6389","text":"ไม่ กินข้าวยัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-6dac87a98a13b5f6","text":"ไม่โอเค","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-667f9e2322ccd1a4","text":"ไม่ โอเค","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-5d120743a9fb0bd5","text":"ไม่เข้าใจแล้ว","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-d88e562f714f10ff","text":"ไม่ขำ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-080d6a5dc6b043fa","text":"ไม่ขำเลย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-203b42fc1a81b0a5","text":"ไม่ 555","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-51b20cd20e6347df","text":"ไม่เหนื่อย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-a9b855c32ae2dbbc","text":"ไม่ได้เหนื่อยหรอก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-bd5ffb833a2817be","text":"ไม่ เหนื่อย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-a4d78e2b71ab13ad","text":"ไม่ง่วง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-3ca05900dc88b2be","text":"ไม่ง่วงเลย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-680df750ff952319","text":"ไม่ ง่วง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-e5482a9fc6b2d8ee","text":"ไม่เบื่อ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-249f9205f20492e2","text":"ไม่เบื่อหรอก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-3b669f6aa1933569","text":"ไม่ เบื่อ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-cb1b4515a483ad2c","text":"ไม่เศร้า","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-836b6340fac89fbe","text":"ไม่เสียใจหรอก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-4423e881e247644a","text":"ไม่ เศร้า","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-9c3fea800379d887","text":"ไม่ดีใจ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-818c7f0b7ce2bd4b","text":"ไม่ค่อยมีความสุข","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-2c235f0119c4ffe7","text":"ไม่ ดีใจ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-7e5a9ca2c4dc9fa9","text":"ไม่เก่ง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-754021658782b206","text":"ไม่เก่งเลย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-c6943a90ed89a4bb","text":"ไม่ เก่งจัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-9cf7243d3b04d84d","text":"ไม่โง่","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-71ad0020380a5847","text":"ไม่งง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-e4c6054a0836a514","text":"ไม่ งง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-bd2b63ba58f083bc","text":"เขาถามว่าสบายดีไหม","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-612215e072f5c097","text":"แม่ถามว่า เป็นไงบ้าง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-50a44f7b6086f0c0","text":"แม่ถามว่ากินข้าวยัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-3192c1377132f974","text":"เขาถามว่า กินข้าวยัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-feb2d19a81beae51","text":"เขาบอกว่าโอเค","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-496cf24180b5bf06","text":"หัวหน้าบอกว่า โอเค","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-234c5b0b80fe9505","text":"เขาบอกว่า 555","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-04862182d0879c54","text":"เพื่อนบอกว่าขำมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-f2c3fa4a1c2bc7b9","text":"แม่บอกว่าเหนื่อย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-6dc38d28ec979f2c","text":"เขาบอกว่า เหนื่อยมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-4ce9ce6a82707bb5","text":"น้องบอกว่าง่วง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-2b5a2132a9c572ea","text":"เขาบอกว่า ง่วง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-a5a44229450d1c4a","text":"เขาบอกว่าเบื่อ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-67c1864c383ac11d","text":"เพื่อนบอกว่า เบื่อมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-c95fa472e57652dc","text":"เพื่อนบอกว่าเสียใจมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-e54189212c6a03c1","text":"เขาบอกว่า เศร้า","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-32dbb17c77e7407f","text":"เขาบอกว่าดีใจ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-0702c873fa1d1b3f","text":"แม่บอกว่า มีความสุขจัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-ea49412c2e124d15","text":"ครูบอกว่าเก่งมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-f43eeb67d4c9433c","text":"เขาบอกว่า เก่งจัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-66b6a3548aefd7d1","text":"เขาบอกว่าโง่","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-9a3ae16be32eca41","text":"เพื่อนบอกว่า งง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-d457460afe24712c","text":"วันนี้ทำงานทั้งวันเหนื่อยมาก","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-e07b5c73fefa57a8","text":"ทำการบ้านมาทั้งคืนเหนื่อยสุดๆ","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-38ecc0b3e942ffdd","text":"เพิ่งกลับจากออฟฟิศ เหนื่อยจัง","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-bcc03392ff620256","text":"เดินห้างทั้งวันเลยเหนื่อยมากกก","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-7c8ecfb80cce752a","text":"ประชุมทั้งวันหมดแรงเลย","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-308bffe0483871a8","text":"ขับรถมาไกลเพลียมาก","source":"authored","intent":"FEEL_TIRED","about_name":false}
+{"id":"au-d7a145768befdd97","text":"นอนดึกเมื่อคืนตอนนี้ง่วงมาก","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-b31bde49cbd3e596","text":"เรียนคาบบ่ายง่วงสุดๆ","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-361a445c99253a20","text":"กินข้าวอิ่มแล้วง่วงจัง","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-46d4e044838e1354","text":"ตื่นเช้ามากวันนี้ง่วงนอนแล้ว","source":"authored","intent":"FEEL_SLEEPY","about_name":false}
+{"id":"au-cda00f13a5d3e39e","text":"อยู่บ้านทั้งวันเบื่อมาก","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-996300baff81958e","text":"ฝนตกทั้งวันเบื่อจัง","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-149eb52e2e5a7cc6","text":"วันหยุดไม่มีอะไรทำเบื่อ","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-5593b9a655b4ac66","text":"รถติดมากเซ็งจัง","source":"authored","intent":"FEEL_BORED","about_name":false}
+{"id":"au-d9d347fea693af1e","text":"สอบตกเศร้ามาก","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-08d19c73532280dd","text":"วันนี้โดนดุมาเสียใจมาก","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-9f4617fee0fcc5f4","text":"ทำของหายเสียใจจัง","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-50364767a6479661","text":"ฝนตกทั้งวันรู้สึกเศร้า","source":"authored","intent":"FEEL_SAD","about_name":false}
+{"id":"au-a022bd5ab2cc904a","text":"สอบผ่านแล้วดีใจมาก","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-336ddbae3a0ff672","text":"ได้ของขวัญวันเกิดดีใจจัง","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-0ba7b2ebd556fbe2","text":"วันนี้ได้เจอเพื่อนเก่ามีความสุขมาก","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-32c47f8c21ba222d","text":"ได้กินของอร่อยมีความสุขจัง","source":"authored","intent":"FEEL_HAPPY","about_name":false}
+{"id":"au-bf615efa7ad74721","text":"วันนี้กินข้าวยัง","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-db20f4d6e49228da","text":"ตอนนี้กินข้าวหรือยังครับ","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-8c7dde95e75db363","text":"เที่ยงแล้วกินข้าวรึยัง","source":"authored","intent":"EATEN_YET","about_name":false}
+{"id":"au-344df021f4cb2787","text":"ช่วงนี้สบายดีไหม","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-1df5c93ec8ccc31d","text":"ช่วงนี้เป็นไงบ้าง","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-8f2d28b33565d837","text":"ช่วงนี้เป็นยังไงบ้างครับ","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-e88ee3562276f97a","text":"ไม่ได้คุยกันนานเลย สบายดีไหม","source":"authored","intent":"HOW_ARE_YOU","about_name":false}
+{"id":"au-ffb759d8e55c88b7","text":"คุณเก่งจัง","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-ce3fd493aa43cb9a","text":"ทิมเก่งมาก","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-769df7947efef9bb","text":"ตอบได้ดีมาก","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-505aef6b79934830","text":"เก่งมากเลยนะ","source":"authored","intent":"PRAISE","about_name":false}
+{"id":"au-7009b84d775330c8","text":"คุณตอบไม่รู้เรื่องเลย","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-3872c8ca4403392c","text":"ตอบไม่ตรงคำถาม","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-bc6dd46207a2bc5f","text":"ทำไมตอบมั่วแบบนี้","source":"authored","intent":"COMPLAINT","about_name":false}
+{"id":"au-eb646a22a1d30722","text":"หนังเรื่องนี้น่าเบื่อมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-30f0565381525aff","text":"เพลงนี้เศร้ามาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-07aee97a9a820ad2","text":"ดีใจด้วยนะที่สอบผ่าน","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-755d37a0cfd14ad1","text":"เสียใจด้วยนะ","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-4b1c0d2abf1a8f4b","text":"เพื่อนบอกว่าวันนี้เหนื่อยมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-90608bc801bf7024","text":"แม่ทำงานทั้งวันเหนื่อยมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-12816799c202aefb","text":"ทำงานทั้งวันแต่ไม่เหนื่อยเลย","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-cf2b386c89215a56","text":"เหนื่อยไหมวันนี้","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-0d80965eb9c4ef50","text":"ถ้าเหนื่อยก็พักนะ","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-363ac4bea5923ad6","text":"เหนื่อยจะตายอยู่แล้ว","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-6defa81292b4600b","text":"เศร้าจนไม่อยากอยู่แล้ว","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-6df89e8f9bd19431","text":"หายเหนื่อยเลย","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-0767f0cdf8d6c345","text":"ความเหนื่อยหายไปหมด","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-340c25a39db6513c","text":"เมื่อวานง่วงมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-061981a79a6753cf","text":"ไม่ได้ดีใจเลยสักนิด","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-289a7170c5e4ca7f","text":"เขาเบื่อมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-7d7b6f294c03e4ad","text":"อย่าเบื่อนะ","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-47951a887b7581d8","text":"ลูกง่วงแล้ว","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-8a08a5c094745b86","text":"แฟนเสียใจมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-aa783b9b28b427b7","text":"ข่าวนี้น่าเศร้า","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-b7b363ce990edfc9","text":"ไม่ค่อยเพลียเท่าไหร่","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-8262050adfff2ea6","text":"เขาบอกว่าเพลียมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-06b5cad3950673e5","text":"ไม่หมดแรงหรอก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-7f5cf44b03963dd0","text":"พี่บอกว่าหมดแรงแล้ว","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-d05673087d0d3484","text":"ไม่เซ็งหรอก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-44debd6d0536c85c","text":"น้องบอกว่าเซ็งมาก","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-9742c216e0973005","text":"ยังไม่กินข้าวหรือยังก็ไม่รู้","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-4594244311962ebe","text":"แม่ถามว่ากินข้าวหรือยัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-fdc2d95943661e7f","text":"ไม่ต้องถามว่ากินข้าวรึยัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"negated"}
+{"id":"au-84de2ac8bae72661","text":"เขาถามว่ากินข้าวรึยัง","source":"authored","intent":"UNKNOWN","about_name":false,"probe":"reported"}
+{"id":"au-2963dd6dd9ffa418","text":"งานเป็นไงบ้าง","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-b4910603419da924","text":"ลูกเก่งมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-19a7f0d88f53772a","text":"เขาเก่งจัง","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-0f7ad322625633a0","text":"สบายดี","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-22ebe82e50dcd239","text":"งานนี้น่าเบื่อมาก","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-1a0f2709be58d81e","text":"ดีใจมากด้วยนะที่สอบติด","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-f0086e0ad30d9421","text":"เสียใจมากด้วยนะ","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-1cd9a2a1ad021c43","text":"ถ้าเหนื่อยมากก็พักนะ","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-4b775907ad8ff9bb","text":"เหนื่อยมากจะตายแล้ว","source":"authored","intent":"UNKNOWN","about_name":false}
+{"id":"au-838f6d910268b12d","text":"วันนี้เหนื่อยมากไหม","source":"authored","intent":"UNKNOWN","about_name":false}

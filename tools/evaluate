@@ -7,9 +7,11 @@ Usage (Mosu runs or approves every run on the test set):
     python3.14 -B -I tools/evaluate --set ~/Timmy_test/test.jsonl --system timmy
 
 A file named test.jsonl must match data/test.sha256 or nothing is scored.
-Labels are GREETING, BOT_IDENTITY, BOT_CAPABILITIES, THANKS, FAREWELL, HELP or
-UNKNOWN; a prediction of EMPTY_INPUT, or input the system rejects, counts as
-UNKNOWN. Definitions (docs/SPEC.md "ข้อมูลและการวัดผล"):
+Labels are GREETING, BOT_IDENTITY, BOT_CAPABILITIES, THANKS, FAREWELL, HELP,
+the small-talk intents (HOW_ARE_YOU ... COMPLAINT) or UNKNOWN; a prediction of
+EMPTY_INPUT, or input the system rejects, counts as UNKNOWN. The M3 test set
+was labeled before small talk existed, so on test.jsonl only the first six
+intents are labels and a small-talk prediction counts as UNKNOWN. Definitions (docs/SPEC.md "ข้อมูลและการวัดผล"):
 
     correct    = labeled not UNKNOWN and predicted == label / labeled not UNKNOWN
     wrong      = predicted not UNKNOWN and predicted != label / all
@@ -24,7 +26,9 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-LABELS = ("GREETING", "BOT_IDENTITY", "BOT_CAPABILITIES", "THANKS", "FAREWELL", "HELP", "UNKNOWN")
+OLD_LABELS = ("GREETING", "BOT_IDENTITY", "BOT_CAPABILITIES", "THANKS", "FAREWELL", "HELP", "UNKNOWN")
+SMALL_TALK = ("HOW_ARE_YOU", "EATEN_YET", "ACKNOWLEDGE", "LAUGH", "FEEL_TIRED", "FEEL_SLEEPY",
+              "FEEL_BORED", "FEEL_SAD", "FEEL_HAPPY", "PRAISE", "COMPLAINT")
 
 
 def die(message):
@@ -79,13 +83,15 @@ def main(argv):
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             die("test.jsonl does not match data/test.sha256")
 
+    old_set = path.name == "test.jsonl"
+    labels = OLD_LABELS if old_set else OLD_LABELS + SMALL_TALK
     rows = []
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             if not line.strip():
                 continue
             row = json.loads(line)
-            if row.get("intent") not in LABELS:
+            if row.get("intent") not in labels:
                 die(f"line {n}: missing or invalid intent label")
             rows.append(row)
 
@@ -96,6 +102,8 @@ def main(argv):
         predictions = [predict(row["text"]) for row in rows]
     else:
         predictions = timmy_intents([row["text"] for row in rows])
+    if old_set:
+        predictions = ["UNKNOWN" if p in SMALL_TALK else p for p in predictions]
 
     total = labeled = correct = wrong = not_known = 0
     for row, got in zip(rows, predictions):

@@ -1,7 +1,8 @@
 //! Intents and rules. The rule content lives in `rules/th.json` and is
 //! checked by `config`.
 
-/// The eight V0.1 intents.
+/// The eight V0.1 intents, then the small-talk intents (M8, first set
+/// chosen 11 Dec 2569).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Intent {
     Greeting,
@@ -12,10 +13,21 @@ pub enum Intent {
     Help,
     Unknown,
     EmptyInput,
+    HowAreYou,
+    EatenYet,
+    Acknowledge,
+    Laugh,
+    FeelTired,
+    FeelSleepy,
+    FeelBored,
+    FeelSad,
+    FeelHappy,
+    Praise,
+    Complaint,
 }
 
 impl Intent {
-    pub const ALL: [Intent; 8] = [
+    pub const ALL: [Intent; 19] = [
         Self::Greeting,
         Self::BotIdentity,
         Self::BotCapabilities,
@@ -24,6 +36,17 @@ impl Intent {
         Self::Help,
         Self::Unknown,
         Self::EmptyInput,
+        Self::HowAreYou,
+        Self::EatenYet,
+        Self::Acknowledge,
+        Self::Laugh,
+        Self::FeelTired,
+        Self::FeelSleepy,
+        Self::FeelBored,
+        Self::FeelSad,
+        Self::FeelHappy,
+        Self::Praise,
+        Self::Complaint,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -36,6 +59,17 @@ impl Intent {
             Self::Help => "HELP",
             Self::Unknown => "UNKNOWN",
             Self::EmptyInput => "EMPTY_INPUT",
+            Self::HowAreYou => "HOW_ARE_YOU",
+            Self::EatenYet => "EATEN_YET",
+            Self::Acknowledge => "ACKNOWLEDGE",
+            Self::Laugh => "LAUGH",
+            Self::FeelTired => "FEEL_TIRED",
+            Self::FeelSleepy => "FEEL_SLEEPY",
+            Self::FeelBored => "FEEL_BORED",
+            Self::FeelSad => "FEEL_SAD",
+            Self::FeelHappy => "FEEL_HAPPY",
+            Self::Praise => "PRAISE",
+            Self::Complaint => "COMPLAINT",
         }
     }
 

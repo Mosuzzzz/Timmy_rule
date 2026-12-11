@@ -425,3 +425,71 @@ fn session_replies_are_checked() {
     doc["responses"]["SESSION/RECALLED"] = json!(["คุณชื่อ{name}ครับ"]);
     Engine::from_json(&doc.to_string()).expect("name in RECALLED loads");
 }
+
+#[test]
+fn a_rule_may_have_its_own_keyword_filters() {
+    // A rule's `keyword_filters` replace the file's for that rule only.
+    let n = builtin()["rules"]
+        .as_array()
+        .expect("rules")
+        .iter()
+        .position(|r| r["id"] == "thanks.chat")
+        .expect("thanks.chat");
+    let mut doc = builtin();
+    // The file's filters, with เมีย also allowed after the keyword.
+    let mut own = doc["keyword_filters"].clone();
+    own["allow_after"]
+        .as_array_mut()
+        .expect("allow_after")
+        .push(json!("เมีย"));
+    rule(&mut doc, n)["keyword_filters"] = own;
+    let engine = Engine::from_json(&doc.to_string()).expect("rule filters load");
+    // The file's filters refuse this (เมีย is not allowed after ขอบคุณ).
+    let text = "ขอบคุณเมียมากที่ทำกับข้าวให้";
+    assert_eq!(
+        engine.process_str(text).expect("valid").intent,
+        Intent::Thanks
+    );
+    assert_eq!(
+        Engine::builtin().process_str(text).expect("valid").intent,
+        Intent::Unknown
+    );
+    // Only that rule's filters changed.
+    assert_eq!(
+        engine.process_str("เขาไม่ขอบคุณผมเลย").expect("valid").intent,
+        Intent::Unknown
+    );
+
+    refused(
+        "rule max_length",
+        K::InvalidKeywordFilters,
+        &format!("rules[{n}].keyword_filters.max_length"),
+        |d| {
+            rule(d, n)["keyword_filters"] = json!({"max_length": 0});
+        },
+    );
+    refused(
+        "rule literal",
+        K::InvalidLiteral,
+        &format!("rules[{n}].keyword_filters.block_before[0]"),
+        |d| {
+            rule(d, n)["keyword_filters"] = json!({"max_length": 9, "block_before": [" ไม่"]});
+        },
+    );
+    refused("rule unknown field", K::Json, "file", |d| {
+        rule(d, n)["keyword_filters"] = json!({"max_length": 9, "x": []});
+    });
+    // Every rule with keywords has filters of its own: the file's may go.
+    let mut doc = builtin();
+    doc.as_object_mut()
+        .expect("object")
+        .remove("keyword_filters");
+    for r in doc["rules"].as_array_mut().expect("rules") {
+        if !r["keywords"].as_array().is_none_or(|k| k.is_empty())
+            && r.get("keyword_filters").is_none()
+        {
+            r["keyword_filters"] = json!({"max_length": 60});
+        }
+    }
+    Engine::from_json(&doc.to_string()).expect("loads without file filters");
+}

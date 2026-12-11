@@ -54,7 +54,8 @@ pub struct Engine {
     view_endings: Vec<Vec<u32>>,
     /// Layer 3: keywords and filters in view form.
     view_keywords: Vec<Vec<Vec<u32>>>,
-    view_filters: KeywordFilters,
+    /// Each rule's keyword filters.
+    view_filters: Vec<KeywordFilters>,
     /// The session's name grammar; `None` only if its fixed patterns failed
     /// to compile, which a unit test rules out.
     names: Option<NameGrammar>,
@@ -109,12 +110,16 @@ impl Engine {
             .iter()
             .map(|r| view_list(&r.keywords))
             .collect();
-        let view_filters = KeywordFilters {
-            max_length: config.filters.max_length,
-            block_before: view_list(&config.filters.block_before),
-            block_after: view_list(&config.filters.block_after),
-            allow_after: view_list(&config.filters.allow_after),
-        };
+        let view_filters = config
+            .filters
+            .iter()
+            .map(|f| KeywordFilters {
+                max_length: f.max_length,
+                block_before: view_list(&f.block_before),
+                block_after: view_list(&f.block_after),
+                allow_after: view_list(&f.allow_after),
+            })
+            .collect();
         Ok(Engine {
             endings: config.endings,
             rules: config.rules,

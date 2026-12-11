@@ -152,6 +152,9 @@ struct RawRule {
     signals: Vec<String>,
     #[serde(default)]
     keywords: Vec<String>,
+    /// Filters for this rule's keywords, in place of the file's.
+    #[serde(default)]
+    keyword_filters: Option<RawFilters>,
 }
 
 #[derive(Deserialize)]
@@ -191,7 +194,8 @@ pub(crate) struct Config {
     pub(crate) endings: Vec<Vec<u32>>,
     pub(crate) rules: Vec<Rule>,
     pub(crate) patterns: Vec<ContextPattern>,
-    pub(crate) filters: KeywordFilters,
+    /// The keyword filters of each rule: its own, else the file's.
+    pub(crate) filters: Vec<KeywordFilters>,
     pub(crate) responses: Responses,
 }
 
@@ -224,19 +228,28 @@ pub(crate) fn load(text: &str) -> Result<Config, ConfigError> {
         .enumerate()
         .map(|(n, p)| check_pattern(p, &format!("context_patterns[{n}]")))
         .collect::<Result<Vec<_>, _>>()?;
-    let filters = match raw.keyword_filters {
-        Some(f) => check_filters(&f)?,
-        None => {
-            if let Some(n) = rules.iter().position(|r| !r.keywords.is_empty()) {
-                return Err(err(
-                    ConfigErrorKind::MissingKeywordFilters,
-                    format!("rules[{n}].keywords"),
-                    "keywords need keyword_filters",
-                ));
-            }
-            KeywordFilters::default()
+    let file_filters = raw
+        .keyword_filters
+        .as_ref()
+        .map(|f| check_filters(f, "keyword_filters"))
+        .transpose()?;
+    let mut filters = Vec::with_capacity(rules.len());
+    for (n, (r, rule)) in raw.rules.iter().zip(&rules).enumerate() {
+        let own = r
+            .keyword_filters
+            .as_ref()
+            .map(|f| check_filters(f, &format!("rules[{n}].keyword_filters")))
+            .transpose()?;
+        let chosen = own.or_else(|| file_filters.clone());
+        if chosen.is_none() && !rule.keywords.is_empty() {
+            return Err(err(
+                ConfigErrorKind::MissingKeywordFilters,
+                format!("rules[{n}].keywords"),
+                "keywords need keyword_filters, in the rule or the file",
+            ));
         }
-    };
+        filters.push(chosen.unwrap_or_default());
+    }
     let responses = check_responses(raw.responses)?;
     Ok(Config {
         endings,
@@ -247,22 +260,22 @@ pub(crate) fn load(text: &str) -> Result<Config, ConfigError> {
     })
 }
 
-fn check_filters(f: &RawFilters) -> Result<KeywordFilters, ConfigError> {
+fn check_filters(f: &RawFilters, at: &str) -> Result<KeywordFilters, ConfigError> {
     let max_length = usize::try_from(f.max_length)
         .ok()
         .filter(|&n| n >= 1)
         .ok_or_else(|| {
             err(
                 ConfigErrorKind::InvalidKeywordFilters,
-                "keyword_filters.max_length",
+                format!("{at}.max_length"),
                 format!("{} is not a positive length", f.max_length),
             )
         })?;
     Ok(KeywordFilters {
         max_length,
-        block_before: literal_list(&f.block_before, "keyword_filters.block_before")?,
-        block_after: literal_list(&f.block_after, "keyword_filters.block_after")?,
-        allow_after: literal_list(&f.allow_after, "keyword_filters.allow_after")?,
+        block_before: literal_list(&f.block_before, &format!("{at}.block_before"))?,
+        block_after: literal_list(&f.block_after, &format!("{at}.block_after"))?,
+        allow_after: literal_list(&f.allow_after, &format!("{at}.allow_after"))?,
     })
 }
 
