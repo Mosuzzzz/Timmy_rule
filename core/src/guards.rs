@@ -60,9 +60,12 @@ pub(crate) fn compile(scope: Scope, pattern: &str) -> Result<ContextPattern, reg
 }
 
 impl ContextPattern {
-    /// Whether the pattern has capture group 1, the evidence span.
+    /// Whether every match fills capture group 1, the evidence span. All
+    /// groups must take part in every match: `ไม่ต้อง(x)|อย่าx` or `(x)?` could
+    /// match with no evidence, and the sentence would pass unguarded.
     pub(crate) fn has_evidence_group(&self) -> bool {
-        self.regex.captures_len() >= 2
+        let groups = self.regex.captures_len();
+        groups >= 2 && self.regex.static_captures_len() == Some(groups)
     }
 }
 
@@ -83,9 +86,11 @@ pub(crate) fn contextual_evidence(
         .collect();
     for pattern in patterns {
         if let Some(found) = pattern.regex.captures(&text) {
-            // The loader requires group 1; if it did not take part in this
-            // match there is no evidence span, so the clause has none.
-            let group = found.get(1)?;
+            // The loader requires group 1 in every match. Were it missing,
+            // the whole clause is the evidence, so the guard still holds.
+            let Some(group) = found.get(1) else {
+                return Some(((0, clause.len()), pattern.scope));
+            };
             let start = text[..group.start()].chars().count();
             let end = start + group.as_str().chars().count();
             return Some(((start, end), pattern.scope));

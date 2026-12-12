@@ -94,7 +94,7 @@ timmy_rule.process_text("สวัสดีครับ")   # {"intent": "GREETI
 
 ### ใช้ในแอป Flutter (Android)
 
-คู่มือเต็ม: [docs/FLUTTER.md](docs/FLUTTER.md)
+คู่มือเต็มพร้อมตัวอย่าง วิธีทดสอบ และวิธีแก้ปัญหา: [docs/FLUTTER.md](docs/FLUTTER.md)
 
 **1. เตรียมเครื่อง:** ต้องมี Flutter, Android SDK/NDK และ Rust พร้อม target ของ Android
 
@@ -134,12 +134,21 @@ final agent = TimAgent(tools: [                        // หนึ่ง agent 
       run: (args) async => await myApi.cancel(args['order_no']!)),
 ]);
 
-final reply = await agent.chat(text);                  // await ให้เสร็จก่อนส่งข้อความถัดไป
+final reply = await agent.chat(text);                  // ส่งซ้อนกันได้ ตอบทีละข้อความตามลำดับ
 ```
 
+- **ประโยคต้องตรงกับ `when` ทั้งประโยค:** ใส่ไว้หลายแบบได้ Tim ใช้แบบที่เจาะจงที่สุดเอง และตัด "ครับ/ค่ะ" ที่ติดมากับค่าท้ายประโยคให้
 - **คุยอย่างเดียว:** ไม่มี tool ก็ใช้ `TimAgent(tools: [])` ได้ Tim ยังคุยเล่นและจำชื่อได้
 - **การรันครั้งแรกช้า:** ต้องคอมไพล์ Rust ก่อน
 - **ยังไม่มี iOS:** และยังไม่ได้ลองบนโทรศัพท์จริง
+
+**ใช้โค้ดในเครื่องที่ยังไม่ได้ commit:** เพิ่มใน `pubspec.yaml` ของแอป (`path` ต้องเยื้องเข้าไปใต้ `timmy_rule`) แล้วรัน `flutter pub get`
+
+```yaml
+dependency_overrides:
+  timmy_rule:
+    path: /path/to/Timmy_rule/bindings/flutter
+```
 
 ## ใส่ข้อมูลของคุณเอง
 

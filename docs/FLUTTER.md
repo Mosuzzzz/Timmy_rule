@@ -4,6 +4,10 @@
 
 > ตอนนี้รองรับแค่ **Android** ยังไม่มี iOS ทดสอบบน emulator แล้ว แต่ยังไม่ได้ลองบนโทรศัพท์จริง
 
+**ทำตามลำดับ:** [1. เตรียมเครื่อง](#1-เตรียมเครื่อง-ทำครั้งเดียว) → [2. เพิ่ม package](#2-เพิ่ม-package) → [3. หน้าแชต](#3-หน้าแชตที่ใช้ได้เลย) → [4. เขียน tool](#4-เขียน-tool)
+
+**เปิดดูเมื่อต้องใช้:** [5. ตัวอย่างเพิ่มกิจกรรม](#5-ตัวอย่างเต็ม-เพิ่มกิจกรรม) · [6. ไฟล์ JSON](#6-เพิ่มกฎหรือเปลี่ยนคำตอบด้วยไฟล์-json) · [7. ทดสอบ](#7-ทดสอบ) · [8. แก้ปัญหา](#8-แก้ปัญหา) · [9. API ระดับล่าง](#9-ใช้แบบไม่มี-tool-api-ระดับล่าง)
+
 ## 1. เตรียมเครื่อง (ทำครั้งเดียว)
 
 - Flutter, Android SDK และ NDK (ชุดเดียวกับที่ใช้ build แอป Android ทั่วไป)
@@ -41,6 +45,33 @@ android {
     }
 }
 ```
+
+### อัปเดตเป็นตัวล่าสุด
+
+```bash
+flutter pub upgrade timmy_rule
+```
+
+### ใช้โค้ด Timmy_rule ในเครื่อง (ยังไม่ต้อง commit หรือ push)
+
+ใช้ตอนกำลังแก้ Timmy_rule เองและอยากลองกับแอปก่อน เพิ่มที่ระดับนอกสุดของ `pubspec.yaml` ไม่ใช่ใต้ `dependencies:` และไม่ต้องลบของเดิม
+
+```yaml
+dependency_overrides:
+  timmy_rule:
+    path: /path/to/Timmy_rule/bindings/flutter
+```
+
+ช่องว่างหน้าบรรทัดคือ 0, 2 และ 4 ตัว ใช้ space ไม่ใช่ tab จากนั้นรัน:
+
+```bash
+flutter pub get
+grep -A6 "timmy_rule:" pubspec.lock    # ต้องเห็น source: path
+flutter run
+```
+
+- **แก้โค้ด Rust หรือ `rules/th.json`:** ปิดแอปแล้ว `flutter run` ใหม่ hot reload ใช้ได้กับโค้ด Dart เท่านั้น
+- **ใช้เสร็จแล้ว:** ลบ `dependency_overrides` ออกก่อน commit แอป เพราะ path นี้มีแค่ในเครื่องคุณ
 
 ## 3. หน้าแชตที่ใช้ได้เลย
 
@@ -126,13 +157,17 @@ TimTool('cancel_order',
 | `name` | ชื่อ tool: a–z, 0–9 และ `_` ขึ้นต้นด้วยตัวอักษร ยาวไม่เกิน 40 ตัว |
 | `when` | ประโยคที่ทำให้เรียก tool ต้องตรงทั้งประโยค ส่วนคำลงท้ายอย่าง "ครับ/ค่ะ" ใส่หรือไม่ใส่ก็ได้ ใส่ได้หลายประโยค |
 | `{ชื่อ:number}` | ช่องรับตัวเลข ทั้งเลขไทยและเลขอารบิก ("๑๒๓๔" ได้ค่าเป็น "1234") |
-| `{ชื่อ}` หรือ `{ชื่อ:text}` | ช่องรับข้อความ 1–3 คำ |
+| `{ชื่อ}` หรือ `{ชื่อ:text}` | ช่องรับข้อความ 1–3 คำ ตัด "ครับ/ค่ะ" ท้ายประโยคให้ ("เดินครับ" → "เดิน") แต่ไม่ตัด "หน่อย" |
 | `run` | ฟังก์ชันจริง รับ `Map<String, String>` ของค่าต่าง ๆ คืน `String` หรือ `Future<String>` ถ้า throw ถือว่าไม่สำเร็จ |
 | `ask` | คำถามเมื่อผู้ใช้สั่งโดยไม่ได้บอกค่า (ประโยคใน `when` ที่ไม่มี `{…}`) |
 | `confirm` | ให้ถามก่อนทำ เหมาะกับสิ่งที่ย้อนกลับไม่ได้ |
 | `reply` / `failed` | คำตอบตอนทำสำเร็จ / ไม่สำเร็จ ใช้ `{result}` และค่าต่าง ๆ ในคำตอบได้ |
 
 ถ้าไม่ใส่ `ask`, `reply` หรือ `failed` Tim ใช้คำตอบกลางของตัวเอง
+
+ถ้าประโยคตรงกับ `when` หลายแบบ Tim ใช้แบบที่เจาะจงที่สุด ลำดับไม่มีผล เช่น ใส่ทั้ง `เพิ่ม {title}` และ `เพิ่มกิจกรรม {title} ให้หน่อย` ได้
+
+ข้อความที่ส่งซ้อนกันจะถูกตอบทีละข้อความตามลำดับ ดังนั้นห้ามเรียก `agent.chat` ของตัวเองใน `run` และถ้า `run` อาจค้าง (เช่น เรียก API) ให้ใส่ `.timeout(...)` ไม่งั้นข้อความถัดไปจะรอไปด้วย
 
 **Tim เรียก tool เมื่อไร**
 
@@ -146,7 +181,99 @@ TimTool('cancel_order',
 | "ไม่ต้องยกเลิกออเดอร์ 1234" | ไม่เรียก (ประโยคปฏิเสธ) |
 | "เพื่อนบอกว่ายกเลิกออเดอร์ 1234" | ไม่เรียก (ไม่ตรง `when` ทั้งประโยค) |
 
-## 5. เพิ่มกฎหรือเปลี่ยนคำตอบด้วยไฟล์ JSON
+### เพิ่มคำสั่งใหม่ของคุณ
+
+1. เขียนฟังก์ชันในแอปให้ใช้ได้ก่อน เช่น `saveActivity(title)`
+2. คิดว่าผู้ใช้จะพิมพ์อะไรบ้าง แล้วใส่ทุกแบบใน `when`
+3. แทนส่วนที่เปลี่ยนได้ด้วย `{ชื่อ}` หรือ `{ชื่อ:number}` ชื่อตั้งเองได้ แต่ต้องใช้ชื่อเดียวกันใน `args['ชื่อ']` และ `{ชื่อ}` ในคำตอบ
+4. ตรวจค่าใน `run` ก่อนใช้ Tim รู้แค่ว่าคำไหนอยู่ตรงช่อง ไม่รู้ความหมาย
+5. ถ้าย้อนกลับไม่ได้ ใส่ `confirm`
+6. ใส่ tool ใน `TimAgent(tools: [...])` แล้วเขียนเทสต์ตามหัวข้อ 7
+
+## 5. ตัวอย่างเต็ม: เพิ่มกิจกรรม
+
+ผู้ใช้พิมพ์ "ช่วยเพิ่มโยคะให้หน่อยครับ" แล้วแอปบันทึกกิจกรรม "โยคะ"
+
+```
+"ช่วยเพิ่มโยคะให้หน่อยครับ"
+  → Tim เทียบกับ when           title = "โยคะ"
+  → run: cleanTitle ตรวจค่า     ใช้ได้
+  → save("โยคะ")               ฟังก์ชันของคุณ
+  → Tim ตอบ                    บันทึก "โยคะ" แล้วครับ
+```
+
+`lib/add_activity.dart`:
+
+```dart
+import 'package:timmy_rule/timmy_rule.dart';
+
+const _prefixes = ['', 'ช่วย', 'ขอ'];
+const _verbs = ['เพิ่มกิจกรรม', 'สร้างกิจกรรม', 'เพิ่ม'];
+const _suffixes = ['', ' หน่อย', ' ให้หน่อย', ' ด้วย'];
+
+/// ผสมเป็นประโยค เช่น "ช่วยเพิ่ม {title} ให้หน่อย"
+List<String> addPatterns() => [
+  for (final p in _prefixes)
+    for (final v in _verbs)
+      for (final s in _suffixes) '$p$v {title}$s',
+];
+
+const _notATitle = {'กิจกรรม', 'ให้', 'เติม', 'อันนี้'};
+final _question = RegExp(r'^อะไร|(?<!ผ้า)(ไหม|มั้ย)$');
+
+/// ชื่อกิจกรรมที่ใช้ได้ หรือ null ถ้าไม่ใช่ชื่อกิจกรรม
+String? cleanTitle(String raw) {
+  final t = raw.trim();
+  if (t.isEmpty || _notATitle.contains(t) || _question.hasMatch(t)) return null;
+  return t;
+}
+
+/// tool ที่เรียก [save] ด้วยชื่อกิจกรรม
+TimTool addActivityTool(Future<void> Function(String title) save) => TimTool(
+  'add_activity',
+  when: [...addPatterns(), 'เพิ่ม'], // "เพิ่ม" เฉย ๆ → ถามตาม ask
+  ask: 'เพิ่มกิจกรรมอะไรครับ ลองพิมพ์ เช่น "เพิ่ม เดินเล่น"',
+  reply: 'บันทึก "{result}" แล้วครับ',
+  failed: '{result}',
+  run: (args) async {
+    final title = cleanTitle(args['title']!);
+    if (title == null) {
+      throw 'ไม่แน่ใจว่าเป็นกิจกรรมอะไรครับ ลองพิมพ์ เช่น "เพิ่ม เดินเล่น"';
+    }
+    try {
+      await save(title).timeout(const Duration(seconds: 10));
+    } catch (_) {
+      throw 'บันทึกไม่สำเร็จครับ ลองใหม่อีกครั้งนะครับ';
+    }
+    return title;
+  },
+);
+```
+
+ใช้ในหน้าแชตของหัวข้อ 3:
+
+```dart
+late final agent = TimAgent(tools: [
+  addActivityTool((title) async {
+    await db.insertActivity(title);      // บันทึกจริงของคุณ
+  }),
+]);
+```
+
+| พิมพ์ | ผล |
+| --- | --- |
+| เพิ่มกิจกรรมเดินครับ | บันทึก "เดิน" |
+| ช่วยเพิ่มโยคะให้หน่อย | บันทึก "โยคะ" |
+| เพิ่มกิจกรรมวิ่งตอนเช้าหน่อยค่ะ | บันทึก "วิ่งตอนเช้า" |
+| เพิ่ม | ไม่บันทึก ถามตาม `ask` |
+| เพิ่มกิจกรรมให้หน่อย, เพิ่มอะไรดี, เพิ่มเดินไหม | ไม่บันทึก `cleanTitle` กรองออก |
+| ไม่ต้องเพิ่มเดินเล่น | ไม่เรียก tool |
+
+- **หลัง Tim ถามชื่อกิจกรรม:** ผู้ใช้ต้องพิมพ์ใหม่ทั้งประโยค เช่น "เพิ่ม โยคะ" การตอบแค่ค่าใช้ได้เฉพาะ tool ที่มีช่องเดียวและเป็นตัวเลข
+- **ระวังคำสั่งสั้น ๆ:** `จด {title}` จะตรงกับ "จดหมายมาแล้ว" ด้วย ถ้าจะใช้คำแบบ จด, ใส่, สร้าง ให้กรองใน `cleanTitle` เพิ่ม
+- **ชื่อยาว:** ช่องข้อความรับไม่เกิน 3 คำที่คั่นด้วยช่องว่าง และยาวไม่เกิน 40 ตัว
+
+## 6. เพิ่มกฎหรือเปลี่ยนคำตอบด้วยไฟล์ JSON
 
 ไฟล์เสริมใช้เพิ่มเรื่องใหม่ เพิ่มวลี หรือเปลี่ยนคำตอบของ Tim ได้ (รูปแบบไฟล์อยู่ใน [CUSTOM_RULES.md](CUSTOM_RULES.md)) วางไฟล์ไว้ใน assets แล้วส่งเป็นข้อความ:
 
@@ -164,12 +291,100 @@ final shop = await rootBundle.loadString('assets/shop.json');
 final agent = TimAgent(tools: [...], rules: [shop]);
 ```
 
-## 6. เมื่อมีข้อผิดพลาด
+## 7. ทดสอบ
 
-- **tool หรือไฟล์เสริมผิด:** `TimAgent(...)` จะ throw ข้อความ (`String`) ที่บอกตำแหน่งที่ผิด เช่น `tools[0].name: invalid_action (...)` แนะนำให้สร้าง agent ตั้งแต่ตอนเปิดแอป จะได้เห็นข้อผิดพลาดตั้งแต่แรก
-- **build ไม่ผ่านเพราะหา target ของ Rust ไม่เจอ:** ให้รัน `rustup target add` ตามขั้นที่ 1
+**โค้ด Dart ล้วน** อย่าง `cleanTitle` ทดสอบบนคอมได้เลย (`test/clean_title_test.dart`):
 
-## 7. ใช้แบบไม่มี tool (API ระดับล่าง)
+```dart
+import 'package:flutter_test/flutter_test.dart';
+import 'package:your_app/add_activity.dart';
+
+void main() {
+  test('cleanTitle', () {
+    expect(cleanTitle('โยคะ'), 'โยคะ');
+    expect(cleanTitle('อะไรดี'), null);
+    expect(cleanTitle('กิจกรรม'), null);
+  });
+}
+```
+
+```bash
+flutter test
+```
+
+**`TimAgent`** ต้องทดสอบบน emulator หรือโทรศัพท์ เพราะ library ของ Tim build ไว้สำหรับ Android เพิ่ม package ก่อน:
+
+```bash
+flutter pub add 'dev:integration_test:{"sdk":"flutter"}'
+```
+
+`integration_test/activity_test.dart` (เปลี่ยน `your_app` เป็นชื่อแอปของคุณ):
+
+```dart
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:timmy_rule/timmy_rule.dart';
+import 'package:your_app/add_activity.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => RustLib.init());
+
+  // ประโยค → ชื่อที่ควรบันทึก (null = ต้องไม่บันทึก)
+  const cases = <String, String?>{
+    'เพิ่มกิจกรรมเดินครับ': 'เดิน',
+    'ช่วยเพิ่มโยคะให้หน่อย': 'โยคะ',
+    'ช่วยเพิ่มโยคะให้หน่อยครับ': 'โยคะ',
+    'เพิ่มกิจกรรมวิ่งตอนเช้าหน่อยค่ะ': 'วิ่งตอนเช้า',
+    'เพิ่มว่ายน้ำด้วยนะครับ': 'ว่ายน้ำ',
+    'เพิ่ม': null,
+    'เพิ่มกิจกรรม': null,
+    'เพิ่มกิจกรรมให้หน่อย': null,
+    'เพิ่มอะไรดี': null,
+    'เพิ่มเดินไหม': null,
+    'ไม่ต้องเพิ่มเดินเล่น': null,
+    'สวัสดีครับ': null,
+  };
+  for (final MapEntry(key: text, value: want) in cases.entries) {
+    test(text, () async {
+      final saved = <String>[];
+      final agent = TimAgent(
+        tools: [addActivityTool((title) async => saved.add(title))],
+      );
+      final reply = await agent.chat(text);
+      expect(reply, isNotEmpty);
+      if (text == 'เพิ่ม') expect(reply, startsWith('เพิ่มกิจกรรมอะไรครับ'));
+      expect(saved, [?want]);
+    });
+  }
+}
+```
+
+```bash
+flutter devices                                   # ดูชื่อเครื่อง
+flutter test integration_test -d <ชื่อเครื่อง>
+```
+
+ควรมีทั้งประโยคที่ต้องเรียก และประโยคที่**ต้องไม่**เรียก (ปฏิเสธ, คำถาม, ไม่บอกค่า)
+
+## 8. แก้ปัญหา
+
+| อาการ | สาเหตุและวิธีแก้ |
+| --- | --- |
+| `Invalid version constraint: Could not parse version "/..."` | `path:` อยู่ระดับเดียวกับ `timmy_rule:` เลื่อนเข้าไปอีก 2 ช่อง (ดูหัวข้อ 2) |
+| build ไม่ผ่านเพราะไม่มี Rust หรือ target | ติดตั้ง rustup แล้วรัน `rustup target add` ตามหัวข้อ 1 |
+| error ว่า `flutter_rust_bridge` ยังไม่ได้ init | เรียก `await RustLib.init()` ใน `main()` ก่อนสร้าง `TimAgent` |
+| แก้ Timmy_rule แล้วแอปยังทำงานแบบเดิม | ปิดแอปแล้วรันใหม่ ถ้ายังไม่หาย `flutter clean` แล้ว `flutter run` และเช็กว่า `pubspec.lock` เป็น `source: path` |
+| `TimAgent(...)` throw ข้อความอย่าง `tools[0].name: invalid_action (...)` | tool หรือไฟล์เสริมผิดที่ตำแหน่งนั้น ควรสร้าง agent ตั้งแต่เปิดแอป จะได้เห็นตั้งแต่แรก |
+| error ว่าไม่มี tool รันฟังก์ชัน (`no tool runs it`) | ไฟล์เสริมประกาศ `actions` ที่ไม่มี `TimTool` ชื่อเดียวกัน ให้เขียนเป็น `TimTool` อย่างเดียว แล้วลบออกจากไฟล์ |
+| Tim ไม่เรียก tool | ประโยคไม่ตรง `when` ทั้งประโยค เพิ่มแบบที่ผู้ใช้พิมพ์ |
+| ได้ค่าที่มีคำเกินมา เช่น "เดินให้หน่อย" | เพิ่มแบบที่มีคำนั้นใน `when` เช่น `เพิ่ม {title} ให้หน่อย` |
+| แชตค้าง ไม่ตอบข้อความถัดไป | `run` ยังไม่จบ ใส่ `.timeout(...)` และอย่ารอ `agent.chat` ของตัวเองใน `run` |
+| tool บันทึกแล้วแต่หน้าจอไม่เปลี่ยน | เรียก `setState` (หรือตัวจัดการ state ที่ใช้) ใน `save` |
+
+อยากรู้ว่า Tim ส่งค่าอะไรมา ให้ใส่ `debugPrint('$args');` บรรทัดแรกของ `run`
+
+## 9. ใช้แบบไม่มี tool (API ระดับล่าง)
 
 ถ้าอยากจัดการบทสนทนาเอง:
 

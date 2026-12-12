@@ -347,12 +347,15 @@ impl Engine {
         };
         let found = winner.spans.iter().find_map(|&(start, end)| {
             let source = d.matching_text.get(start..end)?;
+            // The most specific template that matches, else the first.
             self.rules
                 .iter()
                 .zip(&self.templates)
                 .filter(|(r, _)| r.intent == def.intent)
                 .flat_map(|(_, ts)| ts)
-                .find_map(|t| t.values(source, &self.view_endings))
+                .filter_map(|t| Some((t.literal_len(), t.values(source, &self.view_endings)?)))
+                .min_by_key(|&(len, _)| std::cmp::Reverse(len))
+                .map(|(_, values)| values)
         });
         match found {
             Some(values) => {
@@ -392,17 +395,35 @@ impl Engine {
 
     /// Tim's reply once the program has called `action` (`INTENT/done` or
     /// `INTENT/failed`, with `{result}` and the slots filled); `None` for a
-    /// function no rules file declares.
+    /// function no rules file declares. Always the first reply; see
+    /// [`Engine::action_reply_at`].
     pub fn action_reply(&self, action: &Action, outcome: &ActionOutcome) -> Option<String> {
-        let def = self.actions.iter().find(|a| a.name == action.name)?;
-        let (path, result) = match outcome {
-            ActionOutcome::Done(r) => (Path::Done, r),
-            ActionOutcome::Failed(r) => (Path::Failed, r),
-        };
+        self.action_reply_at(action, outcome, 0)
+    }
+
+    /// `action_reply` using the reply after `count` earlier ones, back to the
+    /// first at the end of the list. Count done and failed apart.
+    pub fn action_reply_at(
+        &self,
+        action: &Action,
+        outcome: &ActionOutcome,
+        count: u32,
+    ) -> Option<String> {
+        let (ActionOutcome::Done(result) | ActionOutcome::Failed(result)) = outcome;
         let mut values = arg_refs(Some(action));
         values.push(("result", result));
         self.responses
-            .pick_with(&Slot::Engine(def.intent.clone(), path), None, 0, &values)
+            .pick_with(&self.outcome_slot(action, outcome)?, None, count, &values)
+    }
+
+    /// The reply list for `outcome` of `action`.
+    pub(crate) fn outcome_slot(&self, action: &Action, outcome: &ActionOutcome) -> Option<Slot> {
+        let def = self.actions.iter().find(|a| a.name == action.name)?;
+        let path = match outcome {
+            ActionOutcome::Done(_) => Path::Done,
+            ActionOutcome::Failed(_) => Path::Failed,
+        };
+        Some(Slot::Engine(def.intent.clone(), path))
     }
 
     /// The text in view form with its endings cut, as layer 2 compares a

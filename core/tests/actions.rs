@@ -318,3 +318,122 @@ fn layer_one_stays_the_prototype_even_for_an_action_intent() {
         ("matched", None, None)
     );
 }
+
+/// A tool-like overlay: one intent, one text slot, these templates.
+fn activity(templates: &[&str], extra: Value) -> Engine {
+    let mut o = json!({
+        "format": 1,
+        "intents": ["ADD_ACTIVITY"],
+        "actions": [{"intent": "ADD_ACTIVITY", "name": "add_activity",
+                     "slots": [{"name": "title", "type": "text"}]}],
+        "rules": [{"id": "activity.add", "intent": "ADD_ACTIVITY", "priority": 0,
+                   "specificity": 1, "layer": 2,
+                   "phrases": ["เพิ่มกิจกรรม"], "templates": templates}],
+        "responses": {
+            "ADD_ACTIVITY/matched": ["ได้ครับ"], "ADD_ACTIVITY/missing": ["อะไรครับ"],
+            "ADD_ACTIVITY/done": ["แล้วครับ"], "ADD_ACTIVITY/failed": ["ไม่ได้ครับ"],
+        },
+    });
+    for (k, v) in extra.as_object().expect("an object") {
+        o[k] = v.clone();
+    }
+    Engine::builtin_with(&[&o.to_string()]).expect("valid overlay")
+}
+
+fn title(engine: &Engine, text: &str) -> Option<String> {
+    action(engine, text).map(|a| a.args[0].1.clone())
+}
+
+#[test]
+fn a_text_value_at_the_end_leaves_out_the_polite_ending() {
+    let engine = activity(&["เพิ่มกิจกรรม {title}"], json!({}));
+    for (text, want) in [
+        ("เพิ่มกิจกรรมเดินครับ", "เดิน"),
+        ("เพิ่มกิจกรรม เดิน ครับ", "เดิน"),
+        ("เพิ่มกิจกรรมเดินนะครับ", "เดิน"),
+        ("เพิ่มกิจกรรมเดินนะคะ", "เดิน"),
+        ("เพิ่มกิจกรรมเดินค่ะ", "เดิน"),
+        ("เพิ่มกิจกรรมเดินค้าบบบ", "เดิน"),
+        // Words that only look as if they end politely stay whole.
+        ("เพิ่มกิจกรรมโยคะ", "โยคะ"),
+        ("เพิ่มกิจกรรมโยคะนะคะ", "โยคะ"),
+        ("เพิ่มกิจกรรมแข่งให้ชนะ", "แข่งให้ชนะ"),
+        ("เพิ่มกิจกรรมแข่งให้ชนะครับ", "แข่งให้ชนะ"),
+        ("เพิ่มกิจกรรมตัดผม", "ตัดผม"),
+        ("เพิ่มกิจกรรมเช็กสินค้า", "เช็กสินค้า"),
+        ("เพิ่มกิจกรรมไหว้เจ้า", "ไหว้เจ้า"),
+    ] {
+        assert_eq!(title(&engine, text).as_deref(), Some(want), "{text}");
+    }
+    // An ending alone is no value: ask.
+    for text in ["เพิ่มกิจกรรมครับ", "เพิ่มกิจกรรม นะครับ", "เพิ่มกิจกรรมนะ"]
+    {
+        let d = engine.decide_str(text).expect("valid");
+        assert_eq!(d.action, None, "{text}");
+        assert_eq!(d.missing.as_deref(), Some("title"), "{text}");
+    }
+    // A file of your own adds endings and words to keep.
+    let more = activity(
+        &["เพิ่มกิจกรรม {title}"],
+        json!({"value_endings": {"cut": ["เด้อ"], "keep": ["ซุปค่ะ"]}}),
+    );
+    assert_eq!(title(&more, "เพิ่มกิจกรรมเดินเด้อ").as_deref(), Some("เดิน"));
+    assert_eq!(title(&more, "เพิ่มกิจกรรมซุปค่ะ").as_deref(), Some("ซุปค่ะ"));
+    assert_eq!(title(&more, "เพิ่มกิจกรรมเดินครับ").as_deref(), Some("เดิน"));
+}
+
+#[test]
+fn the_most_specific_template_gives_the_value_in_any_order() {
+    let broad_first = [
+        "เพิ่ม {title}",
+        "เพิ่มกิจกรรม {title}",
+        "เพิ่มกิจกรรม {title} ให้หน่อย",
+    ];
+    let mut specific_first = broad_first;
+    specific_first.reverse();
+    for templates in [broad_first, specific_first] {
+        let engine = activity(&templates, json!({}));
+        for text in ["เพิ่มกิจกรรมเดินให้หน่อยครับ", "เพิ่มกิจกรรมเดิน", "เพิ่มเดิน"]
+        {
+            assert_eq!(title(&engine, text).as_deref(), Some("เดิน"), "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_guard_that_may_have_no_evidence_is_refused() {
+    let load = |pattern: &str| {
+        let o =
+            json!({"format": 1, "context_patterns": [{"scope": "negated", "pattern": pattern}]});
+        Engine::builtin_with(&[&o.to_string()])
+    };
+    for bad in [
+        "ไม่ต้อง(เปิดร้าน)|อย่าเปิดร้าน",
+        "อย่า(เปิดร้าน)?",
+        "(?:ไม่(เปิด)|อย่าเปิด)ร้าน",
+    ] {
+        let e = load(bad).expect_err(bad);
+        assert_eq!(e.kind, K::PatternWithoutEvidenceGroup, "{bad}");
+    }
+    for good in ["(?:ไม่ต้อง|อย่า)(เปิดร้าน)", "(?:แต่)?อย่า(เปิด|ปิด)ร้าน(?:นะ)?"]
+    {
+        assert!(load(good).is_ok(), "{good}");
+    }
+}
+
+#[test]
+fn action_replies_take_turns() {
+    let mut list = json!({});
+    list["responses"] = json!({
+        "ADD_ACTIVITY/matched": ["ได้ครับ"], "ADD_ACTIVITY/missing": ["อะไรครับ"],
+        "ADD_ACTIVITY/done": ["หนึ่งครับ", "สองครับ"], "ADD_ACTIVITY/failed": ["ไม่ได้ครับ"],
+    });
+    let engine = activity(&["เพิ่มกิจกรรม {title}"], list);
+    let a = action(&engine, "เพิ่มกิจกรรมเดิน").expect("action");
+    let done = ActionOutcome::Done("x".into());
+    let said: Vec<_> = (0..3)
+        .filter_map(|n| engine.action_reply_at(&a, &done, n))
+        .collect();
+    assert_eq!(said, ["หนึ่งครับ", "สองครับ", "หนึ่งครับ"]);
+    assert_eq!(engine.action_reply(&a, &done).as_deref(), Some("หนึ่งครับ"));
+}

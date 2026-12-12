@@ -297,3 +297,45 @@ fn the_core_says_what_to_call_and_the_caller_runs_it() {
     let no_run = Agent::builder().tool(Tool::new("ping").when("ปิง {n:number}"));
     assert!(no_run.build().is_err());
 }
+
+/// A rules file with a function of its own and two replies after it.
+const OPEN_SHOP: &str = r#"{"format": 1, "intents": ["OPEN_SHOP"],
+  "actions": [{"intent": "OPEN_SHOP", "name": "open_shop"}],
+  "rules": [{"id": "shop.open", "intent": "OPEN_SHOP", "priority": 0, "specificity": 1,
+             "layer": 2, "phrases": ["เปิดร้าน"]}],
+  "responses": {"OPEN_SHOP/matched": ["ได้ครับ"], "OPEN_SHOP/missing": ["อะไรครับ"],
+                "OPEN_SHOP/done": ["หนึ่งครับ", "สองครับ"],
+                "OPEN_SHOP/failed": ["พังหนึ่งครับ", "พังสองครับ"]}}"#;
+
+#[test]
+fn an_action_without_a_tool_is_refused_at_build() {
+    let e = Agent::builder()
+        .rules(OPEN_SHOP)
+        .build()
+        .expect_err("nothing can run open_shop");
+    assert_eq!(e.kind, K::InvalidAction);
+    assert!(e.to_string().contains("open_shop"), "{e}");
+    // A program that calls the functions itself may have it.
+    let core = Agent::builder().rules(OPEN_SHOP).build_core().expect("ok");
+    assert!(core.check_tools().is_err());
+    let none = Agent::builder().build_core().expect("ok");
+    assert!(none.check_tools().is_ok());
+}
+
+#[test]
+fn replies_after_a_call_take_turns_and_reset_starts_over() {
+    use timmy_rule::{ActionOutcome, AgentStep};
+    let mut core = Agent::builder().rules(OPEN_SHOP).build_core().expect("ok");
+    let AgentStep::Call(a) = core.chat("เปิดร้าน").expect("valid") else {
+        panic!("expected a call");
+    };
+    let done = ActionOutcome::Done(String::new());
+    let failed = ActionOutcome::Failed(String::new());
+    assert_eq!(core.finish(&a, &done), "หนึ่งครับ");
+    assert_eq!(core.finish(&a, &failed), "พังหนึ่งครับ");
+    assert_eq!(core.finish(&a, &done), "สองครับ");
+    assert_eq!(core.finish(&a, &failed), "พังสองครับ");
+    assert_eq!(core.finish(&a, &done), "หนึ่งครับ");
+    core.reset();
+    assert_eq!(core.finish(&a, &done), "หนึ่งครับ");
+}

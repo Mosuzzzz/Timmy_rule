@@ -4,17 +4,21 @@
 //! names the field, as `overlay[n].…` for the n-th overlay.
 
 use std::fmt;
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 
-use crate::actions::{ActionDef, RESERVED_SLOTS, SlotKind, Template, is_action_name, placeholders};
+use crate::actions::{
+    ActionDef, RESERVED_SLOTS, SlotKind, Template, ValueEndings, is_action_name, placeholders,
+};
 use crate::guards::{ContextPattern, Scope, compile};
 use crate::keywords::KeywordFilters;
 use crate::resolver::Path;
 use crate::response::{ResponseKey, Responses, Slot, parse_key};
 use crate::rules::{Intent, MAX_INTENT_NAME, Rule};
 use crate::text::{TextKind, code_points, normalize, strip, validate};
+use crate::view::view;
 
 /// The only `format` this core reads.
 pub const RULES_FORMAT: i64 = 1;
@@ -141,7 +145,19 @@ struct RawFile {
     /// Answers to a question Tim asks before a tool that cannot be undone.
     #[serde(default)]
     confirm_words: RawConfirm,
+    /// Endings cut from a text value at the end of a template.
+    #[serde(default)]
+    value_endings: RawValueEndings,
     responses: RawResponses,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawValueEndings {
+    #[serde(default)]
+    cut: Vec<String>,
+    #[serde(default)]
+    keep: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -175,6 +191,8 @@ struct RawOverlay {
     actions: Vec<RawAction>,
     #[serde(default)]
     confirm_words: RawConfirm,
+    #[serde(default)]
+    value_endings: RawValueEndings,
     #[serde(default)]
     responses: RawResponses,
 }
@@ -346,6 +364,8 @@ pub(crate) fn load(base: &str, overlays: &[&str]) -> Result<Config, ConfigError>
         for (list, more) in [
             (&mut raw.confirm_words.yes, over.confirm_words.yes),
             (&mut raw.confirm_words.no, over.confirm_words.no),
+            (&mut raw.value_endings.cut, over.value_endings.cut),
+            (&mut raw.value_endings.keep, over.value_endings.keep),
         ] {
             for word in more {
                 if !list.contains(&word) {
@@ -451,6 +471,14 @@ fn check(
     };
     let actions = check_actions(&raw.actions, action_at, &declared)?;
     let endings = literal_list(&raw.endings, "endings")?;
+    let in_view = |list: &[String], at: &str| -> Result<Vec<Vec<u32>>, ConfigError> {
+        let list = literal_list(list, at)?;
+        Ok(list.iter().map(|l| view(l).text).collect())
+    };
+    let value_endings = Arc::new(ValueEndings {
+        cut: in_view(&raw.value_endings.cut, "value_endings.cut")?,
+        keep: in_view(&raw.value_endings.keep, "value_endings.keep")?,
+    });
     let mut rules: Vec<Rule> = Vec::with_capacity(raw.rules.len());
     for (r, at) in raw.rules.iter().zip(rule_at) {
         let rule = check_rule(r, at, &find)?;
@@ -465,7 +493,7 @@ fn check(
     }
     let mut templates: Vec<Vec<Template>> = Vec::with_capacity(rules.len());
     for ((r, rule), at) in raw.rules.iter().zip(&rules).zip(rule_at) {
-        templates.push(check_templates(r, rule, at, &actions)?);
+        templates.push(check_templates(r, rule, at, &actions, &value_endings)?);
     }
     let patterns = raw
         .context_patterns
@@ -621,6 +649,7 @@ fn check_templates(
     rule: &Rule,
     at: &str,
     actions: &[ActionDef],
+    value_endings: &Arc<ValueEndings>,
 ) -> Result<Vec<Template>, ConfigError> {
     if r.templates.is_empty() {
         return Ok(Vec::new());
@@ -649,7 +678,11 @@ fn check_templates(
         if r.templates[..n].contains(text) {
             return Err(err(ConfigErrorKind::DuplicateLiteral, at, text.clone()));
         }
-        out.push(Template::compile(text, action).map_err(|e| template_err(&at, e))?);
+        out.push(
+            Template::compile(text, action)
+                .map_err(|e| template_err(&at, e))?
+                .with_value_endings(value_endings),
+        );
     }
     Ok(out)
 }
@@ -801,7 +834,8 @@ fn check_pattern(p: &RawPattern, at: &str) -> Result<ContextPattern, ConfigError
         return Err(err(
             ConfigErrorKind::PatternWithoutEvidenceGroup,
             format!("{at}.pattern"),
-            "capture group 1 marks the evidence",
+            "capture group 1 marks the evidence and must be in every match: \
+             write (?:a|b)(x), not a(x)|bx or (x)?",
         ));
     }
     Ok(pattern)

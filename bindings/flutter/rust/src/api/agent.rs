@@ -60,10 +60,9 @@ impl TimAgentCore {
             }
             builder = builder.tool(tool);
         }
-        builder
-            .build_core()
-            .map(|core| TimAgentCore { core })
-            .map_err(|e| e.to_string())
+        let core = builder.build_core().map_err(|e| e.to_string())?;
+        core.check_tools().map_err(|e| e.to_string())?;
+        Ok(TimAgentCore { core })
     }
 
     #[frb(sync, getter)]
@@ -91,7 +90,7 @@ impl TimAgentCore {
 
     /// Tim's reply after the tool ran: `ok` and its result or error text.
     #[frb(sync)]
-    pub fn finish(&self, action: TimAction, ok: bool, result: String) -> String {
+    pub fn finish(&mut self, action: TimAction, ok: bool, result: String) -> String {
         let outcome = if ok {
             ActionOutcome::Done(result)
         } else {

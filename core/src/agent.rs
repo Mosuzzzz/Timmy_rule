@@ -161,11 +161,13 @@ impl AgentBuilder {
     }
 
     /// The agent, or why a tool or rules file was refused. Every tool needs
-    /// `run`. Errors in a tool itself name `tools[n]`; the generated rules
+    /// `run`, and every function a rules file declares needs a tool
+    /// ([`AgentCore::check_tools`]). Errors in a tool itself name `tools[n]`; the generated rules
     /// file is checked as the last overlay, `overlay[k]` where k is the
     /// number of `rules` files.
     pub fn build(self) -> Result<Agent, ConfigError> {
         let (core, runs) = self.assemble(true)?;
+        core.check_tools()?;
         Ok(Agent {
             core,
             runs: runs
@@ -436,6 +438,24 @@ impl AgentCore {
         &self.tools
     }
 
+    /// Refused if a rules file declares a function (`actions`) that is not
+    /// one of the tools: nothing would run it.
+    pub fn check_tools(&self) -> Result<(), ConfigError> {
+        match self
+            .engine
+            .actions()
+            .iter()
+            .find(|a| !self.tools.contains(&a.name))
+        {
+            None => Ok(()),
+            Some(a) => Err(tool_err(
+                ConfigErrorKind::InvalidAction,
+                "actions".into(),
+                format!("{} is declared in a rules file but no tool runs it", a.name),
+            )),
+        }
+    }
+
     /// The next step for `text`.
     pub fn chat(&mut self, text: &str) -> Result<AgentStep, SessionError> {
         self.chat_code_points(&code_points(text))
@@ -495,12 +515,21 @@ impl AgentCore {
         Ok(AgentStep::Say(response))
     }
 
-    /// Tim's reply once the tool of `action` has run.
-    pub fn finish(&self, action: &Action, outcome: &ActionOutcome) -> String {
-        let text = match outcome {
-            ActionOutcome::Done(r) | ActionOutcome::Failed(r) => r.clone(),
-        };
-        self.engine.action_reply(action, outcome).unwrap_or(text)
+    /// Tim's reply once the tool of `action` has run. Call it once per call:
+    /// the replies of a list take turns, done and failed apart.
+    pub fn finish(&mut self, action: &Action, outcome: &ActionOutcome) -> String {
+        let count = self.engine.outcome_slot(action, outcome).map_or(0, |slot| {
+            let n = self.state.reply_counts.entry(slot.key()).or_insert(0);
+            let before = *n;
+            *n = before.saturating_add(1);
+            before
+        });
+        self.engine
+            .action_reply_at(action, outcome, count)
+            .unwrap_or_else(|| {
+                let (ActionOutcome::Done(r) | ActionOutcome::Failed(r)) = outcome;
+                r.clone()
+            })
     }
 
     /// Forget the conversation: the name, reply order and anything waiting.

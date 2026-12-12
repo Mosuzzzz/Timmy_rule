@@ -5,6 +5,8 @@
 //! the program that uses Tim calls it and passes the result back for the
 //! reply. Nothing here runs anything.
 
+use std::sync::Arc;
+
 use regex::Regex;
 
 use crate::candidates::Span;
@@ -86,12 +88,63 @@ pub(crate) fn is_action_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
+/// What is cut from the end of a text value that ends its sentence
+/// (`value_endings`), in view form. Not `endings`: those hold words such as
+/// "ผม" and "คะ" that also end real values ("ตัดผม", "โยคะ").
+#[derive(Debug, Default)]
+pub(crate) struct ValueEndings {
+    pub(crate) cut: Vec<Vec<u32>>,
+    /// Words a cut may not split: "ชนะครับ" loses "ครับ", not "นะครับ".
+    pub(crate) keep: Vec<Vec<u32>>,
+}
+
+impl ValueEndings {
+    /// Length of `value` without its endings; `None` if only an ending is
+    /// left, one of these or of `endings`: that is no value.
+    fn trim(&self, value: &[u32], endings: &[Vec<u32>]) -> Option<usize> {
+        let mut len = value.len();
+        loop {
+            let rest = &value[..len];
+            if self.cut.iter().chain(endings).any(|e| e == rest) {
+                return None;
+            }
+            let Some(n) = self
+                .cut
+                .iter()
+                .filter(|e| !e.is_empty() && e.len() < len && rest.ends_with(e))
+                .map(Vec::len)
+                .filter(|n| !self.splits(rest, len - n))
+                .max()
+            else {
+                return Some(len);
+            };
+            len -= n;
+            while len > 1 && value[len - 1] == 0x20 {
+                len -= 1;
+            }
+        }
+    }
+
+    /// Whether a cut at `at` falls inside a word to keep.
+    fn splits(&self, text: &[u32], at: usize) -> bool {
+        self.keep.iter().any(|k| {
+            text.windows(k.len().max(1))
+                .enumerate()
+                .any(|(i, w)| w == k && i < at && at < i + k.len())
+        })
+    }
+}
+
 /// A rule template compiled for the matching view.
 #[derive(Debug, Clone)]
 pub(crate) struct Template {
     regex: Regex,
     /// The slots in the order they appear.
     slots: Vec<(String, SlotKind)>,
+    /// Code points written outside the slots, spaces aside: the template
+    /// with more of them says more about the sentence.
+    literal_len: usize,
+    value_endings: Arc<ValueEndings>,
 }
 
 /// Why a template was refused.
@@ -139,7 +192,24 @@ impl Template {
             return Err("a template needs a {slot}; use phrases otherwise".to_owned());
         }
         let regex = Regex::new(&pattern).map_err(|e| e.to_string())?;
-        Ok(Template { regex, slots })
+        let outside = slots.iter().fold(text.to_owned(), |t, (n, _)| {
+            t.replace(&format!("{{{n}}}"), " ")
+        });
+        Ok(Template {
+            regex,
+            slots,
+            literal_len: outside.chars().filter(|&c| c != ' ').count(),
+            value_endings: Arc::default(),
+        })
+    }
+
+    pub(crate) fn with_value_endings(mut self, endings: &Arc<ValueEndings>) -> Template {
+        self.value_endings = Arc::clone(endings);
+        self
+    }
+
+    pub(crate) fn literal_len(&self) -> usize {
+        self.literal_len
     }
 
     /// The slot spans in `clause` (view form) if the template matches it
@@ -147,14 +217,14 @@ impl Template {
     pub(crate) fn find(&self, clause: &[u32], endings: &[Vec<u32>]) -> Option<Vec<Span>> {
         let mut len = clause.len();
         loop {
-            if let Some(spans) = self.find_whole(&clause[..len]) {
+            if let Some(spans) = self.find_whole(&clause[..len], endings) {
                 return Some(spans);
             }
             len = cut_one(clause, len, endings)?;
         }
     }
 
-    fn find_whole(&self, text: &[u32]) -> Option<Vec<Span>> {
+    fn find_whole(&self, text: &[u32], endings: &[Vec<u32>]) -> Option<Vec<Span>> {
         let s: String = text.iter().filter_map(|&cp| char::from_u32(cp)).collect();
         if s.chars().count() != text.len() {
             return None;
@@ -164,7 +234,10 @@ impl Template {
         let mut spans = Vec::with_capacity(self.slots.len());
         for (n, (_, kind)) in self.slots.iter().enumerate() {
             let m = caps.get(n + 1)?;
-            let span = (to_cp(m.start()), to_cp(m.end()));
+            let mut span = (to_cp(m.start()), to_cp(m.end()));
+            if *kind == SlotKind::Text && span.1 == text.len() {
+                span.1 = span.0 + self.value_endings.trim(&text[span.0..span.1], endings)?;
+            }
             if *kind == SlotKind::Text && span.1 - span.0 > MAX_TEXT_SLOT {
                 return None;
             }

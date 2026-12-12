@@ -95,6 +95,12 @@ def layout(doc):
         out.append(f'    "yes": {dumps(c["yes"])},')
         out.append(f'    "no": {dumps(c["no"])}')
         out.append("  },")
+    if "value_endings" in doc:
+        v = doc["value_endings"]
+        out.append('  "value_endings": {')
+        out.append(f'    "cut": {dumps(v["cut"])},')
+        out.append(f'    "keep": {dumps(v["keep"])}')
+        out.append("  },")
     out.append('  "responses": {')
     keys = list(doc["responses"])
     for i, k in enumerate(keys):

@@ -45,7 +45,10 @@ class TimTool {
   final String? failed;
 }
 
-/// Tim with tools, for one conversation. Await each [chat] before the next.
+/// Tim with tools, for one conversation. Messages are answered one at a time
+/// in the order they were sent, also when [chat] is called again before the
+/// last one is done. So a tool must not await [chat] of its own agent, and a
+/// tool that may hang should have a timeout: later messages wait for it.
 class TimAgent {
   TimAgent._(this._core, this._runs);
 
@@ -75,8 +78,18 @@ class TimAgent {
   final TimAgentCore _core;
   final Map<String, TimToolRun> _runs;
 
+  /// Done when every message so far has its reply.
+  Future<void> _last = Future<void>.value();
+
   /// Tim's reply to [text], after running a tool if the user asked for one.
-  Future<String> chat(String text) async {
+  Future<String> chat(String text) {
+    final reply = _last.then((_) => _answer(text));
+    // An error is for this caller only; the next message still runs.
+    _last = reply.then<void>((_) {}, onError: (_) {});
+    return reply;
+  }
+
+  Future<String> _answer(String text) async {
     final step = _core.chat(codePoints: text.runes.toList());
     final action = step.call;
     if (action == null) return step.say ?? '';
